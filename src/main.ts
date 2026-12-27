@@ -1,0 +1,69 @@
+import './style.css'
+import { leave, reload } from './app'
+import { store } from './store'
+import { h, icon } from './ui'
+import { renderExercise } from './views/exercise'
+import { renderHistory, renderSession } from './views/history'
+import { renderPlay } from './views/play'
+import { renderSettings } from './views/settings'
+import { renderToday } from './views/today'
+import { renderEditor, renderWorkouts } from './views/workouts'
+
+const view = document.getElementById('view')!
+const tabs: [hash: string, label: string, iconName: string][] = [
+  ['#/today', 'Today', 'today'],
+  ['#/workouts', 'Workouts', 'list'],
+  ['#/history', 'History', 'chart'],
+  ['#/settings', 'Settings', 'gear'],
+]
+const nav = h('nav', { class: 'tabs', 'aria-label': 'Main' },
+  ...tabs.map(([hash, label, name]) => h('a', { href: hash, class: 'tab' }, icon(name), h('span', {}, label))))
+document.body.append(nav)
+
+async function route() {
+  leave()
+  document.querySelectorAll('.overlay, .backdrop').forEach((el) => el.remove())
+  const [, page = 'today', arg = ''] = (location.hash || '#/today').split('/')
+  const id = decodeURIComponent(arg)
+  view.replaceChildren()
+  view.className = `view page-${page}`
+  for (const a of nav.querySelectorAll('a')) {
+    const current = a.getAttribute('href') === `#/${page}` || (page === 'workout' && a.getAttribute('href') === '#/workouts') || (page === 'session' && a.getAttribute('href') === '#/history')
+    if (current) a.setAttribute('aria-current', 'page')
+    else a.removeAttribute('aria-current')
+  }
+  nav.hidden = page === 'play'
+  switch (page) {
+    case 'workouts': renderWorkouts(view); break
+    case 'workout': renderEditor(view, id); break
+    case 'play': renderPlay(view, id); break
+    case 'history': renderHistory(view); break
+    case 'session': renderSession(view, id); break
+    case 'exercise': renderExercise(view, id); break
+    case 'settings': renderSettings(view); break
+    default: renderToday(view)
+  }
+  window.scrollTo(0, 0)
+  view.querySelector<HTMLElement>('h1')?.setAttribute('tabindex', '-1')
+}
+
+async function start() {
+  try {
+    await store.seedOnce()
+    await reload()
+    const active = await store.activeSession()
+    if (active && !location.hash) location.hash = `#/play/${active}`
+  } catch {
+    view.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Storage is unavailable'),
+      h('p', {}, 'This browser is blocking saved data, for example in a private window. Open the app in a normal Safari window.')))
+    return
+  }
+  window.addEventListener('hashchange', route)
+  await route()
+}
+
+void start()
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('./sw.js'))
+}

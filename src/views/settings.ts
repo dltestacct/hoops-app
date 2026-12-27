@@ -1,0 +1,87 @@
+import { reload, state } from '../app'
+import { parseBackup, type Settings } from '../model'
+import { store } from '../store'
+import { confirmAction, h, header, numberInput, readNumber, toast, fill } from '../ui'
+
+export function renderSettings(root: HTMLElement) {
+  const s = state.settings
+  const save = async (patch: Partial<Settings>) => {
+    state.settings = { ...state.settings, ...patch }
+    await store.saveSettings(state.settings)
+    toast('Saved')
+  }
+
+  const segmented = <T extends string>(label: string, value: T, options: [T, string][], onPick: (v: T) => void) => {
+    const buttons = options.map(([v, text]) => {
+      const b = h('button', { class: 'seg', 'aria-pressed': String(v === value) }, text)
+      b.addEventListener('click', () => {
+        buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+        onPick(v)
+      })
+      return b
+    })
+    return h('div', { class: 'setting' }, h('span', {}, label), h('div', { class: 'segmented', role: 'group', 'aria-label': label }, ...buttons))
+  }
+
+  const rest = numberInput({ value: s.defaultRest, 'aria-label': 'Default rest in seconds', class: 'small' })
+  rest.addEventListener('change', () => {
+    const v = readNumber(rest)
+    if (v == null) return toast('Enter the rest in seconds, for example 90.')
+    void save({ defaultRest: Math.min(900, Math.round(v)) })
+  })
+
+  const download = async () => {
+    const backup = await store.exportBackup()
+    const blob = new Blob([JSON.stringify(backup, null, 1)], { type: 'application/json' })
+    const a = h('a', { href: URL.createObjectURL(blob), download: `hoops-backup-${new Date().toISOString().slice(0, 10)}.json` })
+    document.body.append(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+  }
+
+  const file = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr-only', id: 'restore-file' })
+  file.addEventListener('change', async () => {
+    const f = file.files?.[0]
+    file.value = ''
+    if (!f) return
+    try {
+      const backup = parseBackup(await f.text())
+      const ok = await confirmAction('Restore backup', `Replace everything here with ${backup.workouts.length} workouts and ${backup.sessions.length} sessions from the backup?`, 'Restore')
+      if (!ok) return
+      await store.importBackup(backup)
+      await reload()
+      toast('Backup restored')
+      location.hash = '#/today'
+    } catch (e) {
+      toast((e as Error).message)
+    }
+  })
+
+  fill(root, 
+    header('Settings'),
+    h('section', { class: 'card' },
+      segmented('Weight units', s.units, [['lb', 'lb'], ['kg', 'kg']], (v) => void save({ units: v })),
+      segmented('Demo body', s.body, [['male', 'Male'], ['female', 'Female']], (v) => void save({ body: v })),
+      h('label', { class: 'setting' }, h('span', {}, 'Rest for new exercises (seconds)'), rest),
+    ),
+    h('section', { class: 'card' },
+      h('h3', {}, 'Your data'),
+      h('p', { class: 'meta' }, 'Workouts and logs are saved on this phone only. Download a backup now and then, and before you delete the app.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn', onclick: download }, 'Download backup'),
+        h('label', { class: 'btn', for: 'restore-file' }, 'Restore backup'), file,
+      ),
+    ),
+    h('section', { class: 'card' },
+      h('h3', {}, 'Add to your home screen'),
+      h('p', { class: 'meta' }, 'In Safari, tap Share, then Add to Home Screen. The app then opens full screen and works offline.'),
+    ),
+    h('section', { class: 'card credits' },
+      h('h3', {}, 'Credits'),
+      h('p', {}, '3D exercises, body models and player: ',
+        h('a', { href: 'https://github.com/cihataykas/talktofit-3d-exercises', target: '_blank', rel: 'noopener' }, 'talktofit-3d-exercises'),
+        ', MIT License, copyright (c) 2026 Mustafa Cihat Aykaş. The movements are estimates rebuilt from video, not medical advice.'),
+    ),
+  )
+}

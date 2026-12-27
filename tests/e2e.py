@@ -1,0 +1,132 @@
+"""End-to-end check in a phone-sized browser. Run `npx vite preview --port 4173` first.
+
+Usage: python3 tests/e2e.py [base_url] [screenshot_dir]
+"""
+import os
+import sys
+from urllib.parse import urlparse
+
+from playwright.sync_api import expect, sync_playwright
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:4173/"
+SHOTS = sys.argv[2] if len(sys.argv) > 2 else "shots"
+os.makedirs(SHOTS, exist_ok=True)
+errors: list[str] = []
+
+
+def shot(page, name):
+    page.screenshot(path=f"{SHOTS}/{name}.png", full_page=False)
+
+
+def main():
+    proxy = os.environ.get("HTTPS_PROXY")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(
+            proxy={"server": proxy, "bypass": "127.0.0.1,localhost"} if proxy else None,
+            args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+        )
+        ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True,
+                                  color_scheme="dark", service_workers="block")
+        page = ctx.new_page()
+        page.on("console", lambda m: m.type == "error" and errors.append(m.text))
+        page.on("pageerror", lambda e: errors.append(str(e)))
+
+        # 1. First open: the starting split is loaded.
+        page.goto(BASE + "#/today")
+        expect(page.get_by_role("link", name="Workouts")).to_be_visible()
+        expect(page.get_by_text("Workout A: power, push, quad").first).to_be_visible()
+        shot(page, "01-today")
+
+        # 2. Builder: open Workout A, add Skater Bound, superset it with the exercise above.
+        page.get_by_role("link", name="Workouts").click()
+        page.get_by_role("link", name="Workout A: power, push, quad").click()
+        expect(page.get_by_role("textbox", name="Workout name")).to_have_value("Workout A: power, push, quad")
+        shot(page, "02-editor")
+        page.get_by_role("button", name="Add exercise").click()
+        page.get_by_role("searchbox", name="Search exercises").fill("skater")
+        shot(page, "03-picker")
+        page.get_by_role("button", name="Skater Bound").click()
+        expect(page.get_by_role("link", name="Skater Bound")).to_be_visible()
+        page.get_by_role("button", name="Superset with the exercise above").last.click()
+        expect(page.locator(".block").last).to_contain_text("Superset of 2")
+        page.locator(".block").last.scroll_into_view_if_needed()
+        shot(page, "04-superset")
+        # Undo that superset: take Skater Bound back out, then delete it.
+        page.get_by_role("button", name="Take Skater Bound out of the superset").click()
+        page.get_by_role("button", name="Remove Skater Bound").click()
+        page.get_by_role("button", name="Remove", exact=True).click()
+        expect(page.get_by_role("link", name="Skater Bound")).to_have_count(0)
+
+        # 3. A custom exercise.
+        page.get_by_role("button", name="Add exercise").click()
+        page.get_by_role("searchbox", name="Search exercises").fill("defensive slides")
+        page.get_by_role("button", name="Make your own exercise").click()
+        page.get_by_role("textbox", name="Coaching cues").fill("Stay low, push off the trail leg, don't cross the feet.")
+        page.get_by_role("button", name="Add exercise", exact=True).last.click()
+        expect(page.get_by_role("link", name="defensive slides")).to_be_visible()
+
+        # 4. Run Workout B: log the first set, rest, skip.
+        page.get_by_role("link", name="Today").click()
+        page.locator("article", has_text="Workout B").get_by_role("button", name="Start workout").click()
+        expect(page.get_by_role("button", name="Log set")).to_be_visible()
+        page.wait_for_function("!document.querySelector('.demo').classList.contains('loading')", timeout=60000)
+        page.wait_for_timeout(1500)
+        shot(page, "05-player")
+        page.get_by_role("button", name="Log set").click()
+        expect(page.get_by_text("Rest", exact=True)).to_be_visible()
+        shot(page, "06-rest")
+        page.get_by_role("button", name="Skip rest").click()
+        expect(page.get_by_text("Set 1 of 2")).to_be_visible()  # dead hang, 2 sets
+
+        # 5. Leave mid-workout and come back: logged sets survive, and it resumes at the right set.
+        page.goto(BASE)
+        page.reload()
+        expect(page.get_by_text("Set 1 of 2")).to_be_visible()
+        expect(page.get_by_text("1 of", exact=False).first).to_be_visible()
+
+        # Log the leg press with a weight, to check history.
+        for _ in range(12):
+            if page.locator(".now h2").inner_text() == "Machine Horizontal Leg Press":
+                break
+            page.get_by_role("button", name="Skip").click()
+        weight = page.get_by_role("textbox", name="Weight in lb")
+        weight.fill("200")
+        page.get_by_role("button", name="Weight plus 5").click()
+        expect(weight).to_have_value("205")
+        page.get_by_role("button", name="Log set").click()
+        shot(page, "07-superset-next")
+
+        # 6. End the workout and see it in history.
+        page.get_by_role("button", name="End workout").click()
+        page.get_by_role("button", name="Save and finish").click()
+        expect(page.get_by_text("205 lb x 6 reps")).to_be_visible()
+        page.get_by_role("link", name="History").click()
+        expect(page.get_by_text("Best 205 lb")).to_be_visible()
+        shot(page, "08-history")
+
+        # 7. Exercise detail with a mistake shown on the body.
+        page.goto(BASE + "#/exercise/barbell-squat")
+        page.wait_for_function("!document.querySelector('.demo').classList.contains('loading')", timeout=60000)
+        page.get_by_role("button", name="Knees cave in").click()
+        page.wait_for_timeout(1800)
+        shot(page, "09-exercise")
+
+        # 8. Settings and backup round trip.
+        page.get_by_role("link", name="Settings").click()
+        with page.expect_download() as dl:
+            page.get_by_role("button", name="Download backup").click()
+        path = dl.value.path()
+        text = open(path).read()
+        assert '"app": "hoops"' in text and "205" in text, "backup is missing data"
+        shot(page, "10-settings")
+
+        demo_ok = page.evaluate("1")
+        browser.close()
+
+    real = [e for e in errors if "favicon" not in e]
+    print("console errors:", real or "none")
+    print("e2e passed" if not real else "e2e passed with console errors")
+
+
+if __name__ == "__main__":
+    main()

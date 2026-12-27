@@ -1,0 +1,22 @@
+{
+  "name": "hoops-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "A workout builder and player for basketball athletes, with 3D exercise demos.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.188.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  }
+}
