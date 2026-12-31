@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest'
+import { classifyTap, drillsFor, loads, spotLabel, type Spot } from '../src/body'
+import { libraryExercise } from '../src/catalog'
+import { bestSwap, buildPlan, estimateMinutes, gearList, upsertSpot, type CheckIn } from '../src/checkin'
+import { seedWorkouts } from '../src/seed'
+
+const workoutB = () => seedWorkouts().find((w) => w.id === 'w-seed-b')!
+const workoutA = () => seedWorkouts().find((w) => w.id === 'w-seed-a')!
+const base: CheckIn = { spots: [], length: 'full', hoopingTonight: false, unavailable: [] }
+const exercises = (w: ReturnType<typeof workoutB>) => w.blocks.flatMap((b) => b.items.map((i) => i.exercise))
+
+describe('naming a tap on the 3D body', () => {
+  it('reads the rig sides the right way round', () => {
+    // The rig's L side is the body's right.
+    expect(classifyTap('shinL', 0.5, [0, 0, -1])).toEqual({ region: 'calf', side: 'right' })
+    expect(classifyTap('shinR', 0.5, [0, 0, 1])).toEqual({ region: 'shin', side: 'left' })
+  })
+  it('tells joints from muscles by where on the bone the tap is', () => {
+    expect(classifyTap('shinR', 0.95, [0, 0, 1]).region).toBe('knee')
+    expect(classifyTap('thighR', 0.05, [0, 0, -1]).region).toBe('back-of-knee')
+    expect(classifyTap('shinR', 0.05, [0, 0, 1]).region).toBe('ankle')
+    expect(classifyTap('fore0L', 0.9, [0, 0, 1]).region).toBe('elbow')
+    expect(classifyTap('upperL', 0.9, [0, 0, 1]).region).toBe('shoulder')
+  })
+  it('splits the thigh and the torso by the way the skin faces', () => {
+    expect(classifyTap('thighL', 0.5, [0, 0, 1]).region).toBe('quads')
+    expect(classifyTap('thighL', 0.5, [0, 0, -1]).region).toBe('hamstrings')
+    expect(classifyTap('thighL', 0.5, [1, 0, 0]).region).toBe('groin') // right thigh, skin facing +x = inside
+    expect(classifyTap('chest', 0.2, [0, 0, -1])).toEqual({ region: 'lower-back', side: null })
+    expect(classifyTap('chest', 0.8, [0, 0, 1]).region).toBe('chest')
+    expect(classifyTap('pelvis', 0.5, [-0.3, 0, -1])).toEqual({ region: 'glutes', side: 'right' })
+    expect(classifyTap('footR', 0.5, [0, -1, 0])).toEqual({ region: 'foot', side: 'left' })
+  })
+  it('goes by the way the skin mostly faces, as seen from a turned view', () => {
+    expect(classifyTap('thighL', 0.68, [0.56, -0.05, 0.83]).region).toBe('quads')
+    expect(classifyTap('thighR', 0.11, [-0.83, -0.31, -0.47]).region).toBe('knee')
+    expect(classifyTap('chest', 0.84, [0.61, 0.51, 0.6])).toEqual({ region: 'shoulder', side: 'left' })
+  })
+  it('labels spots for people', () => {
+    expect(spotLabel({ region: 'foot', side: 'left', zone: 'heel' })).toBe('Left heel')
+    expect(spotLabel({ region: 'lower-back', side: null })).toBe('Lower back')
+  })
+})
+
+describe('sore spots', () => {
+  it('picks heel drills for plantar pain', () => {
+    expect(drillsFor({ region: 'foot', zone: 'heel' })[0]).toBe('banded-ankle-dorsiflexion-mobilization')
+  })
+  it('knows which lifts load a spot', () => {
+    expect(loads({ region: 'knee' }, libraryExercise('barbell-squat')!)).toBe(true)
+    expect(loads({ region: 'foot' }, libraryExercise('box-jump')!)).toBe(true)
+    expect(loads({ region: 'knee' }, libraryExercise('pull-ups')!)).toBe(false)
+  })
+  it('adds drills after the warmup and flags lifts that load the spot', () => {
+    const spot: Spot = { region: 'foot', side: 'left', zone: 'heel', severity: 'sore' }
+    const plan = buildPlan(workoutB(), { ...base, spots: [spot] })
+    const ids = exercises(plan.workout)
+    expect(ids).toContain('banded-ankle-dorsiflexion-mobilization')
+    // After the six warmup blocks, before the first jump.
+    expect(ids.indexOf('banded-ankle-dorsiflexion-mobilization')).toBeLessThan(ids.indexOf('custom:depth-drop-broad-jump'))
+    expect(ids.indexOf('banded-ankle-dorsiflexion-mobilization')).toBeGreaterThan(ids.indexOf('glute-bridge'))
+    expect(plan.changes.filter((c) => c.kind === 'added')).toHaveLength(2)
+  })
+  it('takes a set off loaded lifts when it hurts', () => {
+    const plan = buildPlan(workoutA(), { ...base, spots: [{ region: 'knee', side: 'right', severity: 'painful' }] })
+    const squat = plan.workout.blocks.flatMap((b) => b.items).find((i) => i.exercise === 'barbell-squat')!
+    expect(squat.sets).toBe(3)
+    expect(plan.flagged[squat.id]).toMatch(/right knee/)
+  })
+  it('replaces a spot for the same part and side', () => {
+    const one = upsertSpot([], { region: 'calf', side: 'left', severity: 'stiff' })
+    expect(upsertSpot(one, { region: 'calf', side: 'left', severity: 'painful' })).toEqual([{ region: 'calf', side: 'left', severity: 'painful' }])
+  })
+})
+
+describe('equipment', () => {
+  it('lists what to grab before stations', () => {
+    const list = gearList(workoutB())
+    const kinds = list.map((g) => g.kind)
+    expect(kinds.indexOf('station')).toBeGreaterThan(kinds.lastIndexOf('grab'))
+    expect(list.find((g) => g.id === 'cable')!.exercises).toContain('Cable Rope Face Pulls')
+  })
+  it('swaps out exercises that need missing gear', () => {
+    const plan = buildPlan(workoutB(), { ...base, unavailable: ['cable'] })
+    const ids = exercises(plan.workout)
+    expect(ids).not.toContain('cable-rope-face-pulls')
+    expect(ids).toContain('band-high-face-pull')
+    expect(ids.some((id) => id.includes('cable'))).toBe(false)
+    // The row uses the dumbbells already out for this workout, not a new kettlebell.
+    const row = plan.changes.find((c) => c.text.startsWith('Cable Seated Single Arm Row'))!
+    expect(row.text).toMatch(/Dumbbell/)
+  })
+  it('uses a swap you picked by hand', () => {
+    const w = workoutB()
+    const press = w.blocks.flatMap((b) => b.items).find((i) => i.exercise === 'machine-horizontal-leg-press')!
+    const plan = buildPlan(w, { ...base, picks: { [press.id]: 'dumbbell-squat' } })
+    expect(exercises(plan.workout)).toContain('dumbbell-squat')
+  })
+  it('never swaps into something that loads a painful spot', () => {
+    const swap = bestSwap('machine-horizontal-leg-press', ['leg-press'], [{ region: 'knee', side: 'left', severity: 'painful' }])
+    if (swap) expect(loads({ region: 'knee' }, libraryExercise(swap)!)).toBe(false)
+  })
+})
+
+describe('session length and game days', () => {
+  it('halves jump sets when hooping tonight', () => {
+    const plan = buildPlan(workoutA(), { ...base, hoopingTonight: true })
+    const broad = plan.workout.blocks.flatMap((b) => b.items).find((i) => i.exercise === 'broad-jump')!
+    expect(broad.sets).toBe(2)
+  })
+  it('fits an express session into 45 minutes and keeps the warmup and main lifts', () => {
+    const full = estimateMinutes(workoutA())
+    const plan = buildPlan(workoutA(), { ...base, length: 'express' })
+    expect(full).toBeGreaterThan(45)
+    expect(plan.minutes).toBeLessThanOrEqual(45)
+    const ids = exercises(plan.workout)
+    expect(ids).toContain('jump-rope')
+    expect(ids).toContain('barbell-squat')
+    expect(plan.changes.some((c) => c.kind === 'removed' || c.kind === 'fewer-sets')).toBe(true)
+    // Trims before it drops, so it doesn't undershoot by much.
+    expect(plan.minutes).toBeGreaterThan(35)
+  })
+  it('leaves a workout alone when nothing applies', () => {
+    const plan = buildPlan(workoutB(), base)
+    expect(plan.changes).toEqual([])
+    expect(exercises(plan.workout)).toEqual(exercises(workoutB()))
+  })
+})

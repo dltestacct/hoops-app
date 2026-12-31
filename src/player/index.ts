@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { Library, type Asset, type Framing, type Header, type Sex } from './asset'
-import { paintMuscles, paintSpot } from './paint'
+import { paintMarks, paintMuscles, paintSpot } from './paint'
 import { Skin, type Weights } from './skin'
 
 export { Library, readClip } from './asset'
@@ -25,6 +25,16 @@ export interface PlayerOptions {
   onFrame?: (frame: number) => void
   /** A click on the body: 1 is the first muscle, 0 is none. */
   onMuscle?: (muscle: number) => void
+  /** A click on the body, with where it landed: the joint, how far along it, and which way the skin faces at rest. */
+  onTap?: (hit: BodyHit) => void
+}
+
+export interface BodyHit {
+  joint: string
+  along: number
+  normal: number[]
+  /** The point in the current pose, to mark it with `mark`. */
+  point: number[]
 }
 
 const FOV = 6
@@ -79,6 +89,7 @@ export class ExercisePlayer {
   private opacity: number[] = []
   private muscle = 0
   private mistake: Mistake | null = null
+  private marks: number[][] = []
   private wrong = false
   speed = 1
 
@@ -323,10 +334,16 @@ export class ExercisePlayer {
     if (!this.loaded) return
     const { skin, body } = this.loaded
     const radius = this.mistake && skin.clip.header.guides?.[this.mistake.id]?.radius
-    const spot = this.mistake && radius ? paintSpot(skin, this.mistake.region, radius) : null
+    const marked = this.marks.length ? paintMarks(skin.points, this.marks, this.markRadius) : null
+    const spot = marked ?? (this.mistake && radius ? paintSpot(skin, this.mistake.region, radius) : null)
     const weights = spot ?? paintMuscles(skin, this.opacity, this.muscle)
     const { tint, bias, gain, most } = this.paint
-    if (spot) {
+    if (marked) {
+      tint.value.copy(this.accent)
+      most.value = 0.95
+      bias.value = 0
+      gain.value = 1.4
+    } else if (spot) {
       tint.value.set(this.wrong ? BAD : GOOD)
       most.value = 0.9
       bias.value = 0
@@ -452,8 +469,24 @@ export class ExercisePlayer {
     this.wake()
   }
 
+  /** Stops the turning and the motion, for tapping a still body. */
+  holdStill(frame = 0) {
+    this.controls.autoRotate = false
+    this.running = false
+    this.seek(frame)
+  }
+
+  /** Highlight spots on the body (points from `onTap`), or none with an empty list. */
+  mark(points: number[][], radius = 0.06) {
+    this.marks = points
+    this.markRadius = radius
+    this.repaint()
+    this.wake()
+  }
+  private markRadius = 0.06
+
   private pick(event: PointerEvent) {
-    if (!this.loaded || !this.options.onMuscle) return
+    if (!this.loaded || (!this.options.onMuscle && !this.options.onTap)) return
     const box = this.canvas.getBoundingClientRect()
     const ray = new THREE.Raycaster()
     ray.setFromCamera(
@@ -465,6 +498,8 @@ export class ExercisePlayer {
     let nearest = Infinity
     let muscle = 0
     let start = 0
+    let tri = -1
+    const point = new THREE.Vector3()
     clip.header.counts.forEach((size, group) => {
       for (let i = start; i < start + size; i += 3) {
         a.fromArray(points, 3 * triangles[i])
@@ -475,11 +510,17 @@ export class ExercisePlayer {
         if (distance < nearest) {
           nearest = distance
           muscle = group
+          tri = i
+          point.copy(hit)
         }
       }
       start += size
     })
-    this.options.onMuscle(muscle)
+    this.options.onMuscle?.(muscle)
+    if (this.options.onTap && tri >= 0) {
+      const part = this.loaded.skin.restHit(triangles[tri], triangles[tri + 1], triangles[tri + 2])
+      this.options.onTap({ joint: part.joint, along: part.along, normal: part.normal, point: point.toArray() })
+    }
   }
 }
 

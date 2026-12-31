@@ -56,6 +56,10 @@ export interface Session {
   startedAt: number
   endedAt: number | null
   sets: SetLog[]
+  /** Today's version of the workout after the check-in (swaps, added drills, trims). Older sessions have none. */
+  plan?: Workout
+  /** What the check-in said, in short: "Left heel sore · Express · Hooping tonight". */
+  checkin?: string
 }
 
 export interface Settings {

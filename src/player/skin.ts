@@ -197,6 +197,69 @@ export class Skin {
     this.triangles = this.indices.map((i) => this.weld[i])
   }
 
+  private restInfo: { dominant: Uint8Array; bones: { axis: number; lo: number; hi: number; mid: number[]; arm: boolean }[] } | null = null
+
+  /** For every vertex the joint that moves it most, and the extent of each joint's skin, in the rest pose. */
+  private restParts() {
+    if (this.restInfo) return this.restInfo
+    const count = this.spans.length
+    const dominant = new Uint8Array(count)
+    for (let i = 0, c = 0; i < count; i++) {
+      let best = -1
+      for (let j = 0; j < this.spans[i]; j++, c++) {
+        const w = this.bind[4 * c + 3]
+        if (w > best) {
+          best = w
+          dominant[i] = this.bones[c]
+        }
+      }
+    }
+    const bones = this.joints.map((joint, b) => {
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], sum = [0, 0, 0]
+      let n = 0
+      for (let i = 0; i < count; i++) {
+        if (dominant[i] !== b) continue
+        n++
+        for (let k = 0; k < 3; k++) {
+          const v = this.rest[3 * i + k]
+          lo[k] = Math.min(lo[k], v)
+          hi[k] = Math.max(hi[k], v)
+          sum[k] += v
+        }
+      }
+      const arm = /^(upper|fore|grip)/.test(joint.name)
+      // Legs and torso run along y. Arms run along whichever of x and y is longer (an A or a T pose).
+      const axis = arm && hi[0] - lo[0] > hi[1] - lo[1] ? 0 : 1
+      return { axis, lo: lo[axis], hi: hi[axis], mid: sum.map((v) => v / Math.max(1, n)), arm }
+    })
+    this.restInfo = { dominant, bones }
+    return this.restInfo
+  }
+
+  /**
+   * Where a triangle of the seamless skin lies on the body, in the rest pose (the body looks towards +z, y is up).
+   * `along` is 1 at the end of the bone nearest the torso and 0 at the far end.
+   */
+  restHit(a: number, b: number, c: number) {
+    const { dominant, bones } = this.restParts()
+    const ids = [dominant[a], dominant[b], dominant[c]]
+    const joint = ids[1] === ids[2] ? ids[1] : ids[0]
+    const r = this.rest
+    const p = [0, 1, 2].map((k) => (r[3 * a + k] + r[3 * b + k] + r[3 * c + k]) / 3)
+    const u = [0, 1, 2].map((k) => r[3 * b + k] - r[3 * a + k])
+    const v = [0, 1, 2].map((k) => r[3 * c + k] - r[3 * a + k])
+    let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    const len = Math.hypot(n[0], n[1], n[2]) || 1
+    n = n.map((x) => x / len)
+    const bone = bones[joint]
+    // Point the normal away from the middle of the bone's skin, whichever way the triangle is wound.
+    if (n[0] * (p[0] - bone.mid[0]) + n[1] * (p[1] - bone.mid[1]) + n[2] * (p[2] - bone.mid[2]) < 0) n = n.map((x) => -x)
+    const span = bone.hi - bone.lo || 1
+    let along = (p[bone.axis] - bone.lo) / span
+    if (bone.arm && bone.axis === 0) along = 1 - (Math.abs(p[0]) - Math.min(Math.abs(bone.lo), Math.abs(bone.hi))) / span
+    return { joint: this.joints[joint].name, along: Math.max(0, Math.min(1, along)), normal: n, point: p }
+  }
+
   /** Forms this clip can show besides "good". */
   get modes() {
     const { paths, offsets, timings } = this.clip.header

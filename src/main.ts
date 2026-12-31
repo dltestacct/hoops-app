@@ -2,6 +2,7 @@ import './style.css'
 import { leave, reload } from './app'
 import { store } from './store'
 import { h, icon } from './ui'
+import { renderCheckin } from './views/checkin'
 import { renderExercise } from './views/exercise'
 import { renderHistory, renderSession } from './views/history'
 import { renderPlay } from './views/play'
@@ -32,11 +33,12 @@ async function route() {
     if (current) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
-  nav.hidden = page === 'play'
+  nav.hidden = page === 'play' || page === 'checkin'
   switch (page) {
     case 'workouts': renderWorkouts(view); break
     case 'workout': renderEditor(view, id); break
     case 'play': renderPlay(view, id); break
+    case 'checkin': renderCheckin(view, id); break
     case 'history': renderHistory(view); break
     case 'session': renderSession(view, id); break
     case 'exercise': renderExercise(view, id); break

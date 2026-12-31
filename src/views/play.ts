@@ -60,7 +60,7 @@ function unlockAudio() {
 
 export function renderPlay(root: HTMLElement, sessionId: string) {
   const session = state.sessions.find((s) => s.id === sessionId)
-  const workout = session && state.workouts.find((w) => w.id === session.workout)
+  const workout = session && (session.plan ?? state.workouts.find((w) => w.id === session.workout))
   if (!session || !workout) {
     fill(root, h('div', { class: 'card' }, h('p', {}, 'This workout session could not be found.'), h('a', { class: 'btn', href: '#/today' }, 'Back to today')))
     return

@@ -2,6 +2,7 @@ import { go, info, state } from '../app'
 import { DAY_NAMES, buildSteps, formatDuration, uid, workoutsForDay, type Session, type Workout } from '../model'
 import { store } from '../store'
 import { dateLabel, h, icon, fill } from '../ui'
+import { checkIn } from './checkin'
 
 export async function startWorkout(workout: Workout) {
   const session: Session = { id: uid('s'), workout: workout.id, workoutName: workout.name, startedAt: Date.now(), endedAt: null, sets: [] }
@@ -19,7 +20,7 @@ function workoutCard(w: Workout, featured: boolean) {
     h('p', { class: 'meta' }, `${names.length} exercises, ${steps.length} sets`),
     h('p', { class: 'preview' }, names.slice(0, 6).join(', ') + (names.length > 6 ? '…' : '')),
     h('div', { class: 'row' },
-      h('button', { class: `btn ${featured ? 'primary' : ''}`, onclick: () => startWorkout(w) }, icon('play'), 'Start workout'),
+      h('button', { class: `btn ${featured ? 'primary' : ''}`, onclick: () => checkIn(w) }, icon('play'), 'Start workout'),
       h('a', { class: 'btn ghost', href: `#/workout/${w.id}` }, 'Edit'),
     ),
   )

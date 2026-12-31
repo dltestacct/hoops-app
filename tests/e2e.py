@@ -68,6 +68,46 @@ def main():
         # 4. Run Workout B: log the first set, rest, skip.
         page.get_by_role("link", name="Today").click()
         page.locator("article", has_text="Workout B").get_by_role("button", name="Start workout").click()
+
+        # 4a. Check-in: tap the 3D body, then add a sore left heel from the list.
+        expect(page.get_by_text("Where it hurts", exact=True)).to_be_visible()
+        page.wait_for_function("!document.querySelector('.body-pick').classList.contains('loading')", timeout=60000)
+        page.wait_for_timeout(1200)
+        shot(page, "05a-checkin-body")
+        box = page.locator(".body-pick canvas").bounding_box()
+        page.mouse.click(box["x"] + box["width"] * 0.45, box["y"] + box["height"] * 0.62)
+        page.wait_for_timeout(600)
+        shot(page, "05b-checkin-tap")
+        tapped = page.locator(".spot-card h3").inner_text() if page.locator(".spot-card").count() else "(no hit)"
+        print("tap landed on:", tapped)
+        page.get_by_role("button", name="Not this").click() if page.locator(".spot-card").count() else None
+        page.get_by_role("button", name="Pick from a list instead").click()
+        page.locator(".region-list").get_by_role("button", name="Foot", exact=True).click()
+        page.get_by_role("group", name="Side").get_by_role("button", name="Left").click()
+        page.get_by_role("button", name="Heel").click()
+        shot(page, "05c-checkin-foot")
+        page.get_by_role("button", name="Sore", exact=True).click()
+        expect(page.get_by_text("Left heel: sore")).to_be_visible()
+        page.get_by_role("button", name="Next", exact=True).click()
+
+        # 4b. Today: full session, no hooping.
+        page.get_by_role("button", name="Full").click()
+        page.get_by_role("button", name="No", exact=False).filter(has_text="Train as planned").click()
+        shot(page, "05d-checkin-today")
+        page.get_by_role("button", name="Next", exact=True).click()
+
+        # 4c. Equipment: the cable machine is taken, so face pulls swap to bands.
+        page.locator(".gear", has_text="Cable").get_by_role("button").first.click()
+        expect(page.locator(".swap-card").first).to_contain_text("Band")
+        shot(page, "05e-checkin-gear")
+        page.locator(".swap-card").first.scroll_into_view_if_needed()
+        shot(page, "05f-checkin-swaps")
+        page.get_by_role("button", name="See my workout").click()
+        expect(page.get_by_text("Banded Ankle Dorsiflexion Mobilization")).to_be_visible()
+        shot(page, "05g-checkin-preview")
+        page.get_by_text("Banded Ankle Dorsiflexion Mobilization").scroll_into_view_if_needed()
+        shot(page, "05h-checkin-preview-2")
+        page.get_by_role("button", name="Start workout").click()
         expect(page.get_by_role("button", name="Log set")).to_be_visible()
         page.wait_for_function("!document.querySelector('.demo').classList.contains('loading')", timeout=60000)
         page.wait_for_timeout(1500)
@@ -85,7 +125,7 @@ def main():
         expect(page.get_by_text("1 of", exact=False).first).to_be_visible()
 
         # Log the leg press with a weight, to check history.
-        for _ in range(12):
+        for _ in range(24):
             if page.locator(".now h2").inner_text() == "Machine Horizontal Leg Press":
                 break
             page.get_by_role("button", name="Skip").click()

@@ -71,3 +71,17 @@ export function paintSpot(skin: Skin, region: string, radius: number) {
   }
   return distance.map((d) => Math.max(0, 1 - d / radius))
 }
+
+/** Fades out from each marked point, straight-line distance in the current pose. */
+export function paintMarks(points: Float32Array, marks: number[][], radius: number) {
+  const out = new Float32Array(points.length / 3)
+  for (let i = 0; i < out.length; i++) {
+    let best = 0
+    for (const m of marks) {
+      const d = Math.hypot(points[3 * i] - m[0], points[3 * i + 1] - m[1], points[3 * i + 2] - m[2])
+      best = Math.max(best, 1 - d / radius)
+    }
+    out[i] = best
+  }
+  return out
+}

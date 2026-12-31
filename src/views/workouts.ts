@@ -3,7 +3,7 @@ import { MUSCLE_GROUPS, searchLibrary } from '../catalog'
 import { buildSteps, joinWithAbove, move, splitItem, uid, type Block, type Item, type Unit, type Workout } from '../model'
 import { store } from '../store'
 import { confirmAction, h, header, icon, numberInput, readNumber, sheet, toast, fill, refill } from '../ui'
-import { startWorkout } from './today'
+import { checkIn } from './checkin'
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const DAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -121,7 +121,7 @@ export function renderEditor(root: HTMLElement, id: string) {
         toast(`Added ${info(exercise).name}`)
       }) }, icon('plus'), 'Add exercise'),
       h('div', { class: 'row end' },
-        h('button', { class: 'btn primary', disabled: buildSteps(draft).length === 0, onclick: () => startWorkout(draft) }, icon('play'), 'Start workout'),
+        h('button', { class: 'btn primary', disabled: buildSteps(draft).length === 0, onclick: () => checkIn(draft) }, icon('play'), 'Start workout'),
         h('button', { class: 'btn ghost', onclick: async () => {
           const copy: Workout = { ...structuredClone(draft), id: uid('w'), name: `${draft.name} (copy)`, days: [], updatedAt: Date.now() }
           await store.saveWorkout(copy)
