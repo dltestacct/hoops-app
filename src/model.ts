@@ -109,8 +109,7 @@ export const ALL_GEAR = ['barbell', 'ez-bar', 'trap-bar', 'dumbbells', 'kettlebe
 
 export const DEFAULT_SETUPS: Setup[] = [
   { id: 'gym', name: 'Life Time', gear: [...ALL_GEAR] },
-  { id: 'home', name: 'Home', gear: ['band', 'anchor', 'wall'] },
-  { id: 'court', name: 'Court', gear: ['band', 'jump-rope', 'wall'] },
+  { id: 'home', name: 'Home', gear: ['band', 'anchor', 'wall', 'ab-wheel'] },
 ]
 
 export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90, setups: DEFAULT_SETUPS, setup: 'gym', inSeason: true, height: '', goals: [], metrics: [] }

@@ -4,7 +4,7 @@ import { LIBRARY } from '../src/catalog'
 import { GROUPS, browse, groupCounts, groupOf, levelOf, pickFor, unavailableAt } from '../src/library'
 import { DEFAULT_SETUPS, parseBackup } from '../src/model'
 
-const [gym, home, court] = DEFAULT_SETUPS
+const [gym, home] = DEFAULT_SETUPS
 
 describe('library groups and levels', () => {
   it('puts every exercise in one group with a level', () => {
@@ -49,17 +49,19 @@ describe('browsing for a setup', () => {
   })
   it('filters by level and to what the setup has', () => {
     expect(browse('chest', gym, { level: 3 }).every((c) => c.level === 3)).toBe(true)
-    const courtOnly = browse('legs', court, { onlyAvailable: true })
-    expect(courtOnly.length).toBeGreaterThan(5)
-    expect(courtOnly.every((c) => c.missing.length === 0)).toBe(true)
+    const homeOnly = browse('legs', home, { onlyAvailable: true })
+    expect(homeOnly.length).toBeGreaterThan(5)
+    expect(homeOnly.every((c) => c.missing.length === 0)).toBe(true)
+    // No pull-up bar at home.
+    expect(browse('core', home).find((c) => c.id === 'hanging-leg-raise')?.missing).toContain('pull-up-bar')
   })
   it('tells the check-in what a setup lacks', () => {
-    expect(unavailableAt(court, ['band', 'cable', 'dumbbells'])).toEqual(['cable', 'dumbbells'])
+    expect(unavailableAt(home, ['band', 'cable', 'dumbbells'])).toEqual(['cable', 'dumbbells'])
   })
   it('gives older backups the default setups', () => {
     const old = JSON.stringify({ app: 'hoops', version: 1, workouts: [], sessions: [], customExercises: [], settings: { units: 'kg', body: 'male', defaultRest: 60 } })
     const b = parseBackup(old)
     expect(b.settings.units).toBe('kg')
-    expect(b.settings.setups.map((s) => s.name)).toEqual(['Life Time', 'Home', 'Court'])
+    expect(b.settings.setups.map((s) => s.name)).toEqual(['Life Time', 'Home'])
   })
 })
