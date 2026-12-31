@@ -1,0 +1,66 @@
+/**
+ * Browsing the library to build a workout: the muscle groups, how hard each exercise is, and what a saved setup
+ * (Life Time, Home, Court) is missing for it, with the swap to use instead. Pure functions, no DOM.
+ */
+import { libraryExercise } from './catalog'
+import { bestSwap, needsOf } from './checkin'
+import data from './data/library.json'
+import { ALL_GEAR, type Setup } from './model'
+
+export type Level = 1 | 2 | 3
+export const LEVEL_NAMES: Record<Level, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard' }
+
+export const GROUPS = data.groups as Record<string, { label: string; blurb: string }>
+const GROUP = data.group as Record<string, string>
+const LEVEL = data.level as Record<string, Level>
+
+export const groupOf = (id: string): string | undefined => GROUP[id]
+export const levelOf = (id: string): Level | undefined => LEVEL[id]
+
+/** How many exercises each group holds. */
+export function groupCounts(): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const g of Object.values(GROUP)) counts[g] = (counts[g] ?? 0) + 1
+  return counts
+}
+
+/** Equipment a setup doesn't have. */
+export const missingFrom = (setup: Setup): string[] => ALL_GEAR.filter((g) => !setup.gear.includes(g))
+
+export interface Choice {
+  id: string
+  name: string
+  level: Level
+  needs: string[]
+  /** Equipment the setup doesn't have. Empty when it can be done there. */
+  missing: string[]
+  /** What to do instead at this setup, when something is missing. */
+  swap: string | null
+}
+
+/** Adding a choice: the exercise itself when the setup has what it needs, otherwise its swap (or itself if none). */
+export const pickFor = (c: Choice): string => (c.missing.length && c.swap ? c.swap : c.id)
+
+/** One group's exercises for a setup, easy first, then by name. */
+export function browse(group: string, setup: Setup, opts: { level?: Level; onlyAvailable?: boolean } = {}): Choice[] {
+  const absent = missingFrom(setup)
+  const out: Choice[] = []
+  for (const [id, g] of Object.entries(GROUP)) {
+    if (g !== group) continue
+    const level = LEVEL[id]
+    if (opts.level && level !== opts.level) continue
+    const needs = needsOf(id)
+    const missing = needs.filter((x) => absent.includes(x))
+    if (opts.onlyAvailable && missing.length) continue
+    out.push({
+      id, name: libraryExercise(id)?.name ?? id, level, needs, missing,
+      swap: missing.length ? bestSwap(id, absent, [], setup.gear) : null,
+    })
+  }
+  return out.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
+}
+
+/** The gear of a workout's exercises that a setup lacks: what the check-in marks as not here. */
+export function unavailableAt(setup: Setup, gearIds: string[]): string[] {
+  return gearIds.filter((g) => !setup.gear.includes(g))
+}

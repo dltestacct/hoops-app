@@ -1,7 +1,8 @@
 import { reload, state } from '../app'
 import { parseBackup, type Settings } from '../model'
 import { store } from '../store'
-import { confirmAction, h, header, numberInput, readNumber, toast, fill } from '../ui'
+import { confirmAction, h, header, icon, numberInput, readNumber, toast, fill, refill } from '../ui'
+import { currentSetup, editSetup } from './setups'
 
 export function renderSettings(root: HTMLElement) {
   const s = state.settings
@@ -58,8 +59,22 @@ export function renderSettings(root: HTMLElement) {
     }
   })
 
+  const setupList = h('ul', { class: 'list' })
+  const paintSetups = () => refill(setupList, ...state.settings.setups.map((st) => h('li', {},
+    h('button', { class: 'list-row', onclick: async () => { if (await editSetup(st)) paintSetups() } },
+      h('span', { class: 'grow' }, h('strong', {}, st.name + (st.id === currentSetup().id ? ' (last used)' : '')),
+        h('small', {}, `${st.gear.length} pieces of equipment`)),
+      icon('back')))))
+  paintSetups()
+
   fill(root, 
     header('Settings'),
+    h('section', { class: 'card' },
+      h('h3', {}, 'Your setups'),
+      h('p', { class: 'meta' }, 'Where you train and what each place has. Adding exercises and the check-in use them to swap what isn\'t there.'),
+      setupList,
+      h('button', { class: 'btn wide', onclick: async () => { if (await editSetup(null)) paintSetups() } }, icon('plus'), 'New setup'),
+    ),
     h('section', { class: 'card' },
       segmented('Weight units', s.units, [['lb', 'lb'], ['kg', 'kg']], (v) => void save({ units: v })),
       segmented('Demo body', s.body, [['male', 'Male'], ['female', 'Female']], (v) => void save({ body: v })),

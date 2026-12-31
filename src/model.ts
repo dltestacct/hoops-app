@@ -62,13 +62,36 @@ export interface Session {
   checkin?: string
 }
 
+/** A place you train and the equipment it has. Bodyweight work needs nothing, so it is always available. */
+export interface Setup {
+  id: string
+  name: string
+  gear: string[]
+}
+
 export interface Settings {
   units: 'lb' | 'kg'
   body: Sex
   defaultRest: number
+  setups: Setup[]
+  /** The setup used last, by id. */
+  setup: string
 }
 
-export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90 }
+/** Every equipment id the library knows, so a full gym can start with all of it. */
+export const ALL_GEAR = ['barbell', 'ez-bar', 'trap-bar', 'dumbbells', 'kettlebell', 'medicine-ball', 'plate', 'band', 'jump-rope', 'sliders',
+  'stability-ball', 'foam-roller', 'ab-wheel', 'dowel', 'backpack', 'wrist-roller', 'battle-ropes', 'bench', 'box', 'pull-up-bar', 'dip-bars',
+  'suspension', 'cable', 'smith', 'lat-pulldown', 'leg-press', 'hack-squat', 'leg-extension', 'leg-curl', 'chest-press', 'shoulder-press',
+  'row-machine', 'preacher', 'arm-machine', 'ab-machine', 'assist-machine', 'back-extension', 'landmine', 'rack', 'sled', 'rower', 'treadmill',
+  'bike', 'elliptical', 'stair-climber', 'ski-erg', 'climber', 'wall', 'pool', 'lower-body-machine', 'anchor']
+
+export const DEFAULT_SETUPS: Setup[] = [
+  { id: 'gym', name: 'Life Time', gear: [...ALL_GEAR] },
+  { id: 'home', name: 'Home', gear: ['dumbbells', 'band', 'jump-rope', 'foam-roller', 'wall', 'anchor', 'backpack'] },
+  { id: 'court', name: 'Court', gear: ['band', 'jump-rope', 'wall'] },
+]
+
+export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90, setups: DEFAULT_SETUPS, setup: 'gym' }
 
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 

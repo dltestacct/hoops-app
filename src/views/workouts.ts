@@ -1,8 +1,8 @@
 import { go, info, reload, state } from '../app'
-import { MUSCLE_GROUPS, searchLibrary } from '../catalog'
 import { buildSteps, joinWithAbove, move, splitItem, uid, type Block, type Item, type Unit, type Workout } from '../model'
 import { store } from '../store'
-import { confirmAction, h, header, icon, numberInput, readNumber, sheet, toast, fill, refill } from '../ui'
+import { confirmAction, h, header, icon, numberInput, readNumber, toast, fill, refill } from '../ui'
+import { pickExercise } from './browse'
 import { checkIn } from './checkin'
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -144,63 +144,3 @@ export function renderEditor(root: HTMLElement, id: string) {
 }
 
 /** Full-screen search over the library, plus making an exercise of your own. */
-export function pickExercise(onPick: (exerciseId: string) => void) {
-  const query = h('input', { type: 'search', placeholder: 'Search 680 exercises', 'aria-label': 'Search exercises', autocomplete: 'off', enterkeyhint: 'search' })
-  const muscle = h('select', { 'aria-label': 'Main muscle' }, h('option', { value: '' }, 'All muscles'), ...MUSCLE_GROUPS.map((m) => h('option', { value: m }, m)))
-  const results = h('ul', { class: 'list results', 'aria-live': 'polite' })
-  const close = () => overlay.remove()
-  const choose = (id: string) => {
-    close()
-    onPick(id)
-  }
-
-  const fill = () => {
-    const q = query.value.trim()
-    const custom = state.custom.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()))
-    const hits = searchLibrary(q, muscle.value)
-    refill(results, 
-      ...(!muscle.value ? custom : []).map((c) => h('li', {}, h('button', { class: 'list-row', onclick: () => choose(c.id) },
-        h('span', { class: 'grow' }, h('strong', {}, c.name), h('small', {}, 'Your exercise, written cues')),
-      ))),
-      ...hits.map((e) => h('li', {}, h('button', { class: 'list-row', onclick: () => choose(e.id) },
-        h('span', { class: 'grow' }, h('strong', {}, e.name), h('small', {}, e.muscles.slice(0, 3).map(([m]) => m).join(', '))),
-        icon('cube', '3D demo'),
-      ))),
-      hits.length === 0 && custom.length === 0 ? h('li', { class: 'hint' }, 'No match. Make it your own exercise below.') : null,
-    )
-  }
-  query.addEventListener('input', fill)
-  muscle.addEventListener('change', fill)
-
-  const makeOwn = async () => {
-    const name = h('input', { value: query.value.trim(), placeholder: 'Defensive slides', 'aria-label': 'Exercise name', autocomplete: 'off' })
-    const cues = h('textarea', { rows: 4, placeholder: 'How to do it, in a few short cues', 'aria-label': 'Coaching cues' })
-    const error = h('p', { class: 'error', 'aria-live': 'polite' })
-    const choice = await sheet('Your own exercise', [h('label', {}, h('span', {}, 'Name'), name), h('label', {}, h('span', {}, 'Cues'), cues), error], [{ label: 'Add exercise', value: 'add', kind: 'primary' }])
-    if (choice !== 'add') return
-    const title = name.value.trim()
-    if (!title) {
-      toast('Give the exercise a name first.')
-      return
-    }
-    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'exercise'
-    const custom = { id: `custom:${slug}-${uid().slice(-4)}`, name: title, cues: cues.value.trim() }
-    await store.saveCustom(custom)
-    state.custom.push(custom)
-    choose(custom.id)
-  }
-
-  const overlay = h('div', { class: 'overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Add exercise' },
-    h('header', { class: 'top' },
-      h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: close }, icon('close')),
-      h('h1', {}, 'Add exercise'),
-      h('span', { class: 'icon-btn spacer' }),
-    ),
-    h('div', { class: 'search-bar' }, query, muscle),
-    results,
-    h('button', { class: 'btn wide', onclick: makeOwn }, icon('plus'), 'Make your own exercise'),
-  )
-  document.body.append(overlay)
-  fill()
-  query.focus()
-}

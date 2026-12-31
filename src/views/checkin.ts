@@ -8,7 +8,9 @@ import { buildPlan, gearList, needsOf, swapsOf, upsertSpot, type CheckIn, type P
 import { mountBody, type BodyPicker } from '../demo'
 import { formatTarget, uid, type Session, type Workout } from '../model'
 import { store } from '../store'
+import { unavailableAt } from '../library'
 import { h, header, icon, refill, sheet, toast } from '../ui'
+import { currentSetup, setupChips } from './setups'
 
 /** A workout started from the editor before it was saved. */
 let pending: Workout | null = null
@@ -24,16 +26,6 @@ const LIST_GROUPS: [string, string[]][] = [
   ['Core and hips', ['abs', 'obliques', 'lower-back', 'hip-flexor', 'glutes', 'hip', 'groin']],
   ['Legs and feet', ['quads', 'hamstrings', 'outer-thigh', 'knee', 'back-of-knee', 'shin', 'calf', 'ankle', 'foot']],
 ]
-
-/** Equipment someone said was missing last time, so the next check-in starts from it. */
-const LAST_MISSING = 'hoops-last-missing'
-function lastMissing(): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(LAST_MISSING) ?? '[]')
-  } catch {
-    return []
-  }
-}
 
 export function renderCheckin(root: HTMLElement, workoutId: string) {
   const source = pending?.id === workoutId ? pending : state.workouts.find((w) => w.id === workoutId)
@@ -53,6 +45,8 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
   }
   const names = () => Object.fromEntries(workout.blocks.flatMap((b) => b.items.map((i) => [i.exercise, info(i.exercise).name])))
   let step = 0
+  /** The equipment step starts from the setup once; going back keeps what was tapped. */
+  let gearSeeded = false
   let body: BodyPicker | null = null
   onLeave(() => body?.dispose())
   /** The spot being described: set by a tap or the list, until it is added. */
@@ -193,8 +187,18 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
   // Step 3: equipment, with swaps for whatever isn't there.
   function gearStep() {
     const wrap = h('div', { class: 'checkin' })
-    const remembered = lastMissing().filter((g) => gearList(workout).some((x) => x.id === g))
-    if (!answers.unavailable.length && remembered.length) answers.unavailable = remembered
+    const fromSetup = () => {
+      answers.unavailable = unavailableAt(currentSetup(), gearList(workout).map((g) => g.id))
+      answers.picks = {}
+    }
+    if (!gearSeeded) {
+      fromSetup()
+      gearSeeded = true
+    }
+    const chips = setupChips(() => {
+      fromSetup()
+      paint()
+    })
     const paint = () => {
       const plan = buildPlan(workout, answers, names())
       const gear = gearList(workout, names())
@@ -215,7 +219,8 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
       // Exercises that changed because of missing gear, each with a way to pick another option.
       const affected = workout.blocks.flatMap((b) => b.items).filter((i) => needsOf(i.exercise).some((g) => answers.unavailable.includes(g)) || answers.picks?.[i.id])
       refill(wrap,
-        h('p', { class: 'hint' }, 'Tap anything you can\'t get to right now. The workout swaps in alternatives.'),
+        chips,
+        h('p', { class: 'hint' }, `Marked from your ${currentSetup().name} setup. Tap anything else you can't get to right now.`),
         grab.length > 0 && h('h2', { class: 'section' }, 'Grab and go'),
         grab.length > 0 && h('ul', { class: 'gear-list' }, ...grab.map(row)),
         stations.length > 0 && h('h2', { class: 'section' }, 'Stations and machines'),
@@ -232,14 +237,7 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
             h('button', { class: 'btn', onclick: () => pickSwap(item.exercise, item.id).then(paint) }, 'See other options'),
           )
         }),
-        h('div', { class: 'row end sticky' }, h('button', { class: 'btn primary huge', onclick: () => {
-          try {
-            localStorage.setItem(LAST_MISSING, JSON.stringify(answers.unavailable))
-          } catch {
-            /* Not remembering is fine. */
-          }
-          show(3)
-        } }, 'See my workout')),
+        h('div', { class: 'row end sticky' }, h('button', { class: 'btn primary huge', onclick: () => show(3) }, 'See my workout')),
       )
     }
     paint()
