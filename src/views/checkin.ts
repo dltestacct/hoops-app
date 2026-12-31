@@ -300,7 +300,8 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
   }
 
   async function start(plan: Plan, summary: string) {
-    const changed = plan.changes.length > 0
+    // Program sessions aren't saved workouts, so the session always keeps its own copy.
+    const changed = plan.changes.length > 0 || !state.workouts.some((w) => w.id === workout.id)
     const session: Session = {
       id: uid('s'), workout: workout.id, workoutName: workout.name, startedAt: Date.now(), endedAt: null, sets: [],
       plan: changed ? plan.workout : undefined,

@@ -98,6 +98,17 @@ export interface Settings {
   height: string
   goals: GoalTarget[]
   metrics: Metric[]
+  /** The program you're on, if any. */
+  program: ActiveProgramRef | null
+}
+
+/** Mirrors programs.ts ActiveProgram, kept here so settings stay free of program logic. */
+export interface ActiveProgramRef {
+  id: string
+  weeks: number
+  liftDays: number[]
+  gameDays: number[]
+  startedAt: number
 }
 
 /** Every equipment id the library knows, so a full gym can start with all of it. */
@@ -112,7 +123,7 @@ export const DEFAULT_SETUPS: Setup[] = [
   { id: 'home', name: 'Home', gear: ['band', 'anchor', 'wall', 'ab-wheel'] },
 ]
 
-export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90, setups: DEFAULT_SETUPS, setup: 'gym', inSeason: true, height: '', goals: [], metrics: [] }
+export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90, setups: DEFAULT_SETUPS, setup: 'gym', inSeason: true, height: '', goals: [], metrics: [], program: null }
 
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 

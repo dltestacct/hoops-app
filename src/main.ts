@@ -3,6 +3,7 @@ import { leave, reload } from './app'
 import { store } from './store'
 import { h, icon } from './ui'
 import { renderCheckin } from './views/checkin'
+import { renderChoose, renderProgram } from './views/programs'
 import { renderExercise } from './views/exercise'
 import { renderHistory, renderSession } from './views/history'
 import { renderPlay } from './views/play'
@@ -29,7 +30,7 @@ async function route() {
   view.replaceChildren()
   view.className = `view page-${page}`
   for (const a of nav.querySelectorAll('a')) {
-    const current = a.getAttribute('href') === `#/${page}` || (page === 'workout' && a.getAttribute('href') === '#/workouts') || (page === 'session' && a.getAttribute('href') === '#/history')
+    const current = a.getAttribute('href') === `#/${page}` || ((page === 'workout' || page === 'choose' || page === 'program') && a.getAttribute('href') === (page === 'workout' ? '#/workouts' : '#/today')) || (page === 'session' && a.getAttribute('href') === '#/history')
     if (current) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
@@ -39,6 +40,8 @@ async function route() {
     case 'workout': renderEditor(view, id); break
     case 'play': renderPlay(view, id); break
     case 'checkin': renderCheckin(view, id); break
+    case 'choose': renderChoose(view); break
+    case 'program': renderProgram(view, id); break
     case 'history': renderHistory(view); break
     case 'session': renderSession(view, id); break
     case 'exercise': renderExercise(view, id); break

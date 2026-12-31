@@ -98,3 +98,30 @@ export function goalProgress(goal: GoalTarget, sessions: Session[], metrics: Met
   const done = span >= 0 ? current >= goal.value : current <= goal.value
   return { current, start, pct: done ? 1 : pct, done }
 }
+
+/** Each day of this week (Monday first): sets logged and the workouts done. */
+export function weekActivity(sessions: Session[], now = Date.now()) {
+  const from = weekStart(now)
+  return Array.from({ length: 7 }, (_, i) => {
+    const start = from + i * 864e5
+    const day = sessions.filter((s) => s.endedAt != null && s.sets.length && s.startedAt >= start && s.startedAt < start + 864e5)
+    return { start, sets: day.reduce((n, s) => n + s.sets.length, 0), names: day.map((s) => s.workoutName), today: now >= start && now < start + 864e5 }
+  })
+}
+
+/** Sets this week per muscle group (by each exercise's main group), most first. */
+export function musclesThisWeek(sessions: Session[], groupOf: (id: string) => string | undefined, now = Date.now()) {
+  const from = weekStart(now)
+  const counts = new Map<string, number>()
+  for (const s of sessions) {
+    if (s.startedAt < from || s.endedAt == null) continue
+    for (const l of s.sets) {
+      const g = groupOf(l.exercise)
+      if (g && g !== 'mobility') counts.set(g, (counts.get(g) ?? 0) + 1)
+    }
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([group, sets]) => ({ group, sets }))
+}
+
+/** Workouts finished, ever. */
+export const totalWorkouts = (sessions: Session[]) => sessions.filter((s) => s.endedAt != null && s.sets.length > 0).length
