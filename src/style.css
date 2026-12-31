@@ -305,3 +305,21 @@ small.miss { color: #ff8a7f; }
 .sub-head { font-size: 14px; margin: 14px 0 4px; color: var(--ink-2); }
 .sheet { max-height: 88vh; overflow-y: auto; }
 .sheet-body label.gear-check { display: flex; margin: 0; }
+
+/* Cart */
+.overlay.with-cart { padding-bottom: calc(env(safe-area-inset-bottom) + 100px); }
+.cart-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; padding: 12px 16px calc(env(safe-area-inset-bottom) + 12px); background: linear-gradient(transparent, var(--ground) 28%); max-width: 640px; margin: 0 auto; }
+.cart-bar .btn.huge { margin: 0; }
+.cart-count { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 8px; border-radius: 999px; background: var(--accent-ink); color: var(--accent); font-size: 15px; font-weight: 700; }
+.cart-btn { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--raised-2); flex: none; }
+.cart-btn .icon { width: 18px; height: 18px; }
+.pick.in-cart .cart-btn { background: var(--accent); color: var(--accent-ink); }
+.pick.in-cart .list-row strong { color: var(--ink); }
+.goals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.choice-card.goal { min-height: 72px; }
+.cart-row { display: flex; align-items: center; gap: 2px; padding: 8px 4px 8px 14px; }
+.cart-row .grow { display: grid; gap: 2px; min-width: 0; }
+.cart-row small { color: var(--ink-2); font-size: 13px; }
+.cart-row .swap-note { color: var(--accent); }
+.cart-row .icon-btn { width: 40px; }
+.pick.in-cart .cart-btn .icon { stroke-width: 3; }

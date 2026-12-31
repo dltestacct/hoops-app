@@ -2,7 +2,7 @@ import { go, info, reload, state } from '../app'
 import { buildSteps, joinWithAbove, move, splitItem, uid, type Block, type Item, type Unit, type Workout } from '../model'
 import { store } from '../store'
 import { confirmAction, h, header, icon, numberInput, readNumber, toast, fill, refill } from '../ui'
-import { pickExercise } from './browse'
+import { pickExercises } from './browse'
 import { checkIn } from './checkin'
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -115,10 +115,9 @@ export function renderEditor(root: HTMLElement, id: string) {
         ),
         ...block.items.map((it, i) => itemRow(block, b, it, i)),
       )),
-      h('button', { class: 'btn wide', onclick: () => pickExercise((exercise) => {
-        const item: Item = { id: uid('i'), exercise, sets: 3, target: '8', unit: 'reps', perSide: false, rest: state.settings.defaultRest }
-        setBlocks([...draft.blocks, { id: uid('b'), items: [item] }])
-        toast(`Added ${info(exercise).name}`)
+      h('button', { class: 'btn wide', onclick: () => pickExercises((items) => {
+        setBlocks([...draft.blocks, ...items.map((it) => ({ id: uid('b'), items: [{ ...it, id: uid('i') }] }))])
+        toast(items.length === 1 ? `Added ${info(items[0].exercise).name}` : `Added ${items.length} exercises`)
       }) }, icon('plus'), 'Add exercise'),
       h('div', { class: 'row end' },
         h('button', { class: 'btn primary', disabled: buildSteps(draft).length === 0, onclick: () => checkIn(draft) }, icon('play'), 'Start workout'),
