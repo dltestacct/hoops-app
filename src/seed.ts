@@ -1,6 +1,22 @@
 import type { Block, CustomExercise, Item, Unit, Workout } from './model'
 
 /** Exercises in the starting split that have no 3D demo. */
+/**
+ * Exercises the 3D library doesn't have, built into the app: written cues instead of a demo, with a group, a
+ * difficulty and the equipment they need, so the builder and the swaps treat them like library exercises.
+ * Added on every start if missing, so phones that were set up earlier get them too.
+ */
+export const EXTRA_EXERCISES: (CustomExercise & { group: string; level: 1 | 2 | 3; needs: string[] })[] = [
+  {
+    id: 'custom:ab-wheel-rollout',
+    name: 'Ab Wheel Rollout',
+    cues: 'Kneel with your hands on the wheel under your shoulders. Brace your abs and squeeze your glutes. Roll out slowly as far as you can keep your lower back flat, then pull back with your abs. Shorten the roll before your back sags.',
+    group: 'core',
+    level: 2,
+    needs: ['ab-wheel'],
+  },
+]
+
 export const SEED_CUSTOM: CustomExercise[] = [
   {
     id: 'custom:band-pull-apart',

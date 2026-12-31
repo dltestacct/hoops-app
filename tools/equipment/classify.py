@@ -78,7 +78,7 @@ RULES = [
 MACHINE_RULES = [
     (r"leg curl", "leg-curl"), (r"calf raise", "lower-body-machine"), (r"hip thrust|glute kickback|hip abduct|adduct",
      "lower-body-machine"), (r"chest press|pec|fly", "chest-press"), (r"shoulder press|lateral raise", "shoulder-press"),
-    (r"row|pull", "row-machine"), (r"curl|tricep", "arm-machine"), (r"crunch|ab", "ab-machine"),
+    (r"row|pull", "row-machine"), (r"curl|tricep", "arm-machine"), (r"crunch|ab|torso rotation", "ab-machine"),
     (r"squat|leg|lunge|deadlift|extension|back", "lower-body-machine"),
 ]
 

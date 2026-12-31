@@ -7,12 +7,17 @@ import { DEFAULT_SETUPS, parseBackup } from '../src/model'
 const [gym, home] = DEFAULT_SETUPS
 
 describe('library groups and levels', () => {
+  it('knows the built-in ab wheel rollout: core, at home, not at a place without a wheel', () => {
+    const wheel = browse('core', home).find((c) => c.id === 'custom:ab-wheel-rollout')!
+    expect(wheel).toMatchObject({ name: 'Ab Wheel Rollout', missing: [] })
+    expect(browse('core', { id: 'x', name: 'Hotel', gear: [] }).find((c) => c.id === 'custom:ab-wheel-rollout')!.missing).toEqual(['ab-wheel'])
+  })
   it('puts every exercise in one group with a level', () => {
     for (const e of LIBRARY) {
       expect(GROUPS[groupOf(e.id)!], e.id).toBeTruthy()
       expect([1, 2, 3], e.id).toContain(levelOf(e.id))
     }
-    expect(Object.values(groupCounts()).reduce((a, b) => a + b, 0)).toBe(LIBRARY.length)
+    expect(Object.values(groupCounts()).reduce((a, b) => a + b, 0)).toBe(LIBRARY.length + 1)
   })
   it('rates lifts by load and skill, and jumps by impact', () => {
     expect(levelOf('bodyweight-squat')).toBe(1)

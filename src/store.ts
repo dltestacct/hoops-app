@@ -1,6 +1,6 @@
 /** Everything is kept on the phone in IndexedDB. Nothing is sent anywhere. */
 import { DEFAULT_SETTINGS, type Backup, type CustomExercise, type Session, type Settings, type Workout } from './model'
-import { SEED_CUSTOM, seedWorkouts } from './seed'
+import { SEED_CUSTOM, EXTRA_EXERCISES, seedWorkouts } from './seed'
 
 type StoreName = 'workouts' | 'sessions' | 'custom' | 'kv'
 const STORES: StoreName[] = ['workouts', 'sessions', 'custom', 'kv']
@@ -80,6 +80,8 @@ export const store = {
 
   /** Loads the starting split the first time the app opens, and never again. */
   async seedOnce(): Promise<void> {
+    const have = new Set((await all<CustomExercise>('custom')).map((c) => c.id))
+    for (const { id, name, cues } of EXTRA_EXERCISES) if (!have.has(id)) await put('custom', { id, name, cues })
     if (await kvGet<boolean>('seeded')) return
     for (const c of SEED_CUSTOM) await put('custom', c)
     for (const w of seedWorkouts()) await put('workouts', w)

@@ -8,6 +8,7 @@ import { GROUPS, LEVEL_NAMES, browse, choiceOf, groupCounts, levelOf, missingFro
 import { bestSwap, gearLabel, needsOf, swapsOf } from '../checkin'
 import { mountDemo, type Demo } from '../demo'
 import { uid, type Item } from '../model'
+import { EXTRA_EXERCISES } from '../seed'
 import { GOALS, prescribe, recommendedOrder, rxLabel, type Goal } from '../prescribe'
 import { store } from '../store'
 import { h, icon, refill, sheet, toast } from '../ui'
@@ -104,7 +105,7 @@ export function pickExercises(onAdd: (items: Omit<Item, 'id'>[]) => void) {
     img.addEventListener('error', () => img.remove())
     return img
   }
-  const searchName = (id: string) => libraryExercise(id)?.name ?? id
+  const searchName = (id: string) => libraryExercise(id)?.name ?? EXTRA_EXERCISES.find((e) => e.id === id)?.name ?? id
 
   const setupRow = () => h('div', { class: 'row between setup-row' },
     setupChips(() => paint()),
@@ -165,7 +166,7 @@ export function pickExercises(onAdd: (items: Omit<Item, 'id'>[]) => void) {
 
   /** Exercises you made yourself, which have no group or level. */
   function customList(q: string) {
-    const mine = state.custom.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()))
+    const mine = state.custom.filter((c) => !EXTRA_EXERCISES.some((e) => e.id === c.id) && (!q || c.name.toLowerCase().includes(q.toLowerCase())))
     if (!mine.length || (!q && last.group)) return []
     return [h('section', {},
       h('h3', { class: 'level-head' }, 'Your exercises'),
@@ -259,7 +260,13 @@ export function pickExercises(onAdd: (items: Omit<Item, 'id'>[]) => void) {
       similar.length > 0 && h('p', { class: 'hint' }, 'Same muscles and movement, different equipment or difficulty.'),
       similar.length > 0 && h('ul', { class: 'list' }, ...similar.map(row)),
     )
-    if (demoFor !== id) {
+    if (!lib) {
+      // Built-in exercises without a 3D demo show their cues instead.
+      demo?.dispose()
+      demo = null
+      demoFor = id
+      host.replaceChildren(h('div', { class: 'cues' }, h('strong', {}, 'How to do it'), h('p', {}, state.custom.find((x) => x.id === id)?.cues ?? EXTRA_EXERCISES.find((x) => x.id === id)?.cues ?? '')))
+    } else if (demoFor !== id) {
       demo?.dispose()
       demo = null
       demoFor = id

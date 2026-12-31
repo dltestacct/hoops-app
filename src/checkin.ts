@@ -5,6 +5,7 @@
 import { drillsFor, loads, sameSpot, spotLabel, type Spot } from './body'
 import { libraryExercise } from './catalog'
 import equipment from './data/equipment.json'
+import { EXTRA_EXERCISES } from './seed'
 import { uid, type Block, type Item, type Workout } from './model'
 
 export type SessionLength = 'express' | 'full'
@@ -36,7 +37,7 @@ export interface Plan {
 }
 
 const GEAR = equipment.gear as Record<string, { label: string; kind: 'grab' | 'station' }>
-const NEEDS = equipment.needs as Record<string, string[]>
+const NEEDS: Record<string, string[]> = { ...(equipment.needs as Record<string, string[]>), ...Object.fromEntries(EXTRA_EXERCISES.map((e) => [e.id, e.needs])) }
 const SWAPS = equipment.swaps as Record<string, string[]>
 
 export const gearLabel = (id: string) => GEAR[id]?.label ?? id
