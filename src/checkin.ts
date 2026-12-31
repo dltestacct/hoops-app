@@ -92,13 +92,24 @@ export function gearList(workout: Workout, names: Record<string, string> = {}) {
 
 /** The best replacement that needs none of the missing gear and doesn't load a sore spot, if any. */
 export function bestSwap(exercise: string, unavailable: string[], avoid: Spot[] = [], have: string[] = []): string | null {
-  const ok = swapsOf(exercise).filter((id) => {
-    if (needsOf(id).some((g) => unavailable.includes(g))) return false
+  const fits = (id: string) => {
+    if (id === exercise || needsOf(id).some((g) => unavailable.includes(g))) return false
     const lib = libraryExercise(id)
     return !(lib && avoid.some((s) => loads(s, lib)))
-  })
+  }
   // Gear already out for this workout beats walking off to find something new.
-  return ok.find((id) => needsOf(id).every((g) => have.includes(g))) ?? ok[0] ?? null
+  const pick = (ids: string[]) => {
+    const ok = ids.filter(fits)
+    return ok.find((id) => needsOf(id).every((g) => have.includes(g))) ?? ok[0] ?? null
+  }
+  // With little equipment, the swaps' own swaps (two steps out at most) reach the bodyweight and band versions.
+  let ring = swapsOf(exercise)
+  for (let step = 0; step < 3 && ring.length; step++) {
+    const found = pick(ring)
+    if (found) return found
+    ring = [...new Set(ring.flatMap(swapsOf))]
+  }
+  return null
 }
 
 export function buildPlan(source: Workout, answers: CheckIn, names: Record<string, string> = {}): Plan {

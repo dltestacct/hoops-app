@@ -109,7 +109,7 @@ export const ALL_GEAR = ['barbell', 'ez-bar', 'trap-bar', 'dumbbells', 'kettlebe
 
 export const DEFAULT_SETUPS: Setup[] = [
   { id: 'gym', name: 'Life Time', gear: [...ALL_GEAR] },
-  { id: 'home', name: 'Home', gear: ['dumbbells', 'band', 'jump-rope', 'foam-roller', 'wall', 'anchor', 'backpack'] },
+  { id: 'home', name: 'Home', gear: ['band', 'anchor', 'wall'] },
   { id: 'court', name: 'Court', gear: ['band', 'jump-rope', 'wall'] },
 ]
 
