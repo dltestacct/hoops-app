@@ -41,21 +41,24 @@ export interface Choice {
 /** Adding a choice: the exercise itself when the setup has what it needs, otherwise its swap (or itself if none). */
 export const pickFor = (c: Choice): string => (c.missing.length && c.swap ? c.swap : c.id)
 
+/** One exercise as seen from a setup: its rating, what's missing there, and the swap. */
+export function choiceOf(id: string, setup: Setup): Choice {
+  const absent = missingFrom(setup)
+  const needs = needsOf(id)
+  const missing = needs.filter((x) => absent.includes(x))
+  return { id, name: libraryExercise(id)?.name ?? id, level: LEVEL[id] ?? 2, needs, missing, swap: missing.length ? bestSwap(id, absent, [], setup.gear) : null }
+}
+
 /** One group's exercises for a setup, easy first, then by name. */
 export function browse(group: string, setup: Setup, opts: { level?: Level; onlyAvailable?: boolean } = {}): Choice[] {
-  const absent = missingFrom(setup)
   const out: Choice[] = []
   for (const [id, g] of Object.entries(GROUP)) {
     if (g !== group) continue
     const level = LEVEL[id]
     if (opts.level && level !== opts.level) continue
-    const needs = needsOf(id)
-    const missing = needs.filter((x) => absent.includes(x))
-    if (opts.onlyAvailable && missing.length) continue
-    out.push({
-      id, name: libraryExercise(id)?.name ?? id, level, needs, missing,
-      swap: missing.length ? bestSwap(id, absent, [], setup.gear) : null,
-    })
+    const c = choiceOf(id, setup)
+    if (opts.onlyAvailable && c.missing.length) continue
+    out.push(c)
   }
   return out.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))
 }

@@ -323,3 +323,15 @@ small.miss { color: #ff8a7f; }
 .cart-row .swap-note { color: var(--accent); }
 .cart-row .icon-btn { width: 40px; }
 .pick.in-cart .cart-btn .icon { stroke-width: 3; }
+
+/* Exercise rows with a still, and the preview */
+.pick-line { display: flex; align-items: center; }
+.pick-line .list-row { flex: 1; min-width: 0; padding-right: 6px; }
+.pick .grow .lvl { align-self: flex-start; margin-top: 4px; }
+.thumb { width: 64px; height: 64px; flex: none; border-radius: 10px; background: var(--raised-2); object-fit: contain; }
+.pick-line > .cart-btn { width: 44px; height: 44px; margin-right: 8px; border: 0; color: var(--ink); cursor: pointer; }
+.pick.in-cart .pick-line > .cart-btn { background: var(--accent); color: var(--accent-ink); }
+.preview-title { font-size: 20px; line-height: 1.2; }
+.demo.preview-demo { height: 44vh; max-height: 420px; margin: 4px 0 8px; }
+.preview-meta { gap: 10px; }
+.grow-btn { flex: 1; }

@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}canvas{width:160px;height:160px;display:block}</style></head>
+<body>
+<canvas id="c"></canvas>
+<script type="module">
+// Renders one still of each exercise for the Add exercise list. Driven by render.py; not part of the app build.
+import { ExercisePlayer } from '/src/player/index.ts'
+import { DATA_URL } from '/src/demo.ts'
+const player = new ExercisePlayer(document.getElementById('c'), { data: DATA_URL, accent: '#f26a2e', background: null })
+window.show = async (id, sex = 'male') => {
+  await player.load(id, sex, [])
+  // Mid-movement says more than the start position.
+  player.holdStill(Math.floor(player.frames * 0.45))
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  await new Promise((r) => setTimeout(r, 120))
+  return true
+}
+window.ready = true
+</script>
+</body>
+</html>

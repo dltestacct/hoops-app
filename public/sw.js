@@ -1,7 +1,7 @@
 // Offline support. The app's own files: network first, so updates arrive, falling back to the saved copy.
-// 3D motion files: saved after the first download and served from the phone after that (they never change).
-const APP = 'hoops-app-v1'
-const DEMOS = 'hoops-demos-v1'
+// 3D motion files and exercise stills: saved after the first download and served from the phone after that (they never change).
+const APP = 'hoops-app-v2'
+const DEMOS = 'hoops-demos-v2'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(APP).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest'])))
@@ -21,7 +21,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return
   const url = new URL(request.url)
 
-  if (url.hostname === 'raw.githubusercontent.com') {
+  // Exercise stills never change either: keep each after its first view.
+  const still = url.origin === self.location.origin && url.pathname.includes('/thumbs/')
+  if (url.hostname === 'raw.githubusercontent.com' || still) {
     event.respondWith(
       caches.open(DEMOS).then(async (cache) => {
         const hit = await cache.match(request)
