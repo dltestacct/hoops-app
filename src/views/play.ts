@@ -1,6 +1,7 @@
 import { go, info, onLeave, state } from '../app'
 import { mountDemo, type Demo } from '../demo'
 import { buildSteps, formatClock, formatDuration, formatTarget, lastSets, targetNumber, type Session, type SetLog, type Step } from '../model'
+import { project, projectionLabel } from '../progress'
 import { store } from '../store'
 import { h, icon, numberInput, readNumber, sheet, toast, fill, refill } from '../ui'
 
@@ -116,9 +117,16 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
     }
   }
 
+  /** Today's target from past sessions: the weight and reps to aim for on every set. */
+  const projectionFor = (step: Step) =>
+    project(step.item, state.sessions.filter((s) => s.id !== live.id), { units: state.settings.units, inSeason: state.settings.inSeason })
+
   function prefillWeight(step: Step): string {
+    // A set already logged today wins: you may have changed the weight.
     const here = [...live.sets].reverse().find((l) => l.item === step.item.id && l.weight != null)
     if (here) return String(here.weight)
+    const target = projectionFor(step)
+    if (target.weight != null) return String(target.weight)
     const before = lastSets(state.sessions.filter((s) => s.id !== live.id), step.item.exercise)
     const match = before.find((l) => l.set === step.set) ?? before.at(-1)
     return match?.weight != null ? String(match.weight) : ''
@@ -160,7 +168,8 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
 
     const unit = step.item.unit
     const weight = numberInput({ value: prefillWeight(step), placeholder: '0', 'aria-label': `Weight in ${state.settings.units}`, class: 'big' })
-    const amount = numberInput({ value: targetNumber(step.item.target) ?? '', placeholder: '0', 'aria-label': UNIT_WORD[unit], class: 'big' })
+    const target = projectionFor(step)
+    const amount = numberInput({ value: target.reason === 'first' ? targetNumber(step.item.target) ?? '' : target.amount, placeholder: '0', 'aria-label': UNIT_WORD[unit], class: 'big' })
     const previous = lastSets(state.sessions.filter((s) => s.id !== live.id), step.item.exercise)
     const prevText = previous.length
       ? previous.map((l) => `${l.weight != null ? `${l.weight} x ` : ''}${l.amount ?? '?'}`).join(', ')
@@ -190,6 +199,8 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
         h('h2', {}, h('a', { href: `#/exercise/${encodeURIComponent(step.item.exercise)}` }, ex.name)),
         h('p', { class: 'target' }, formatTarget(step.item)),
         step.item.note && h('p', { class: 'note' }, step.item.note),
+        target.reason !== 'first' && h('p', { class: `today-target reason-${target.reason}` },
+          h('strong', {}, `Today: ${projectionLabel(target, unit, state.settings.units)}`), h('span', {}, target.text)),
         h('p', { class: 'meta' }, `Last time: ${prevText}`),
       ),
       h('div', { class: 'log-grid' },

@@ -34,7 +34,8 @@ def main():
         # 1. First open: the starting split is loaded.
         page.goto(BASE + "#/today")
         expect(page.get_by_role("link", name="Workouts")).to_be_visible()
-        expect(page.get_by_text("Workout A: power, push, quad").first).to_be_visible()
+        expect(page.get_by_role("button", name="Choose a workout")).to_be_visible()
+        expect(page.get_by_role("button", name="Build one now")).to_be_visible()
         shot(page, "01-today")
 
         # 2. Builder: open Workout A, add Skater Bound, superset it with the exercise above.
@@ -115,7 +116,8 @@ def main():
 
         # 4. Run Workout B: log the first set, rest, skip.
         page.get_by_role("link", name="Today").click()
-        page.locator("article", has_text="Workout B").get_by_role("button", name="Start workout").click()
+        page.get_by_role("button", name="Choose a workout").click()
+        page.get_by_role("button", name="Workout B: hinge, pull, posterior").click()
 
         # 4a. Check-in: tap the 3D body, then add a sore left heel from the list.
         expect(page.get_by_text("Where it hurts", exact=True)).to_be_visible()
@@ -191,6 +193,41 @@ def main():
         page.get_by_role("link", name="History").click()
         expect(page.get_by_text("Best 205 lb")).to_be_visible()
         shot(page, "08-history")
+
+        # 6b. The Home dashboard: strength, consistency, and a body weight goal.
+        page.get_by_role("link", name="Today").click()
+        expect(page.get_by_text("Consistency")).to_be_visible()
+        expect(page.locator(".lift-row").first).to_contain_text("Machine Horizontal Leg Press")
+        page.get_by_role("button", name="Goal").click()
+        page.get_by_role("combobox", name="Goal type").select_option("bodyweight")
+        page.get_by_role("textbox", name="Target").fill("185")
+        page.get_by_role("button", name="Add goal").click()
+        page.get_by_role("button", name="Log weight").click()
+        page.get_by_role("textbox", name="Body weight in lb").fill("195")
+        page.get_by_role("button", name="Save", exact=True).click()
+        expect(page.locator(".goal")).to_contain_text("195 lb now")
+        page.locator(".start-choices").scroll_into_view_if_needed()
+        shot(page, "08b-dashboard")
+        page.get_by_text("Goals", exact=True).scroll_into_view_if_needed()
+        shot(page, "08c-dashboard-goals")
+
+        # 6c. Next time, the player targets the leg press from last time (205 x 6 on one set: repeat, not up).
+        page.get_by_role("button", name="Choose a workout").click()
+        page.get_by_role("button", name="Workout B: hinge, pull, posterior").click()
+        page.get_by_role("button", name="Nothing hurts. Next").click()
+        page.get_by_role("button", name="Next", exact=True).click()
+        page.get_by_role("button", name="See my workout").click()
+        page.get_by_role("button", name="Start workout").click()
+        for _ in range(30):
+            if page.locator(".now h2").inner_text() == "Machine Horizontal Leg Press":
+                break
+            page.get_by_role("button", name="Skip").click()
+        expect(page.locator(".today-target")).to_be_visible()
+        expect(page.get_by_role("textbox", name="Weight in lb")).to_have_value("205")
+        shot(page, "08d-player-target")
+        page.get_by_role("button", name="End workout").click()
+        page.get_by_role("button", name="Discard this workout").click()
+        expect(page.get_by_role("button", name="Build one now")).to_be_visible()
 
         # 7. Exercise detail with a mistake shown on the body.
         page.goto(BASE + "#/exercise/barbell-squat")

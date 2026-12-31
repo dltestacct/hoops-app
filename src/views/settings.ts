@@ -31,6 +31,9 @@ export function renderSettings(root: HTMLElement) {
     void save({ defaultRest: Math.min(900, Math.round(v)) })
   })
 
+  const height = h('input', { value: s.height, placeholder: `6'1"`, 'aria-label': 'Height', class: 'small', autocomplete: 'off' })
+  height.addEventListener('change', () => void save({ height: height.value.trim() }))
+
   const download = async () => {
     const backup = await store.exportBackup()
     const blob = new Blob([JSON.stringify(backup, null, 1)], { type: 'application/json' })
@@ -79,6 +82,9 @@ export function renderSettings(root: HTMLElement) {
       segmented('Weight units', s.units, [['lb', 'lb'], ['kg', 'kg']], (v) => void save({ units: v })),
       segmented('Demo body', s.body, [['male', 'Male'], ['female', 'Female']], (v) => void save({ body: v })),
       h('label', { class: 'setting' }, h('span', {}, 'Rest for new exercises (seconds)'), rest),
+      segmented('Basketball season', s.inSeason ? 'in' : 'off', [['in', 'In season'], ['off', 'Off season']], (v) => void save({ inSeason: v === 'in' })),
+      h('p', { class: 'meta' }, 'In season, lower-body lifts go up 5 lb at a time instead of 10, and targets leave a rep or two in the tank.'),
+      h('label', { class: 'setting' }, h('span', {}, 'Height'), height),
     ),
     h('section', { class: 'card' },
       h('h3', {}, 'Your data'),
