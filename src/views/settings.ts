@@ -58,9 +58,11 @@ export function renderSettings(root: HTMLElement) {
       toast('Backup restored')
       location.hash = '#/today'
     } catch (e) {
-      toast((e as Error).message)
+      // Stays on screen until the next try, so there's time to read it.
+      restoreError.textContent = `Couldn't restore: ${(e as Error).message}`
     }
   })
+  const restoreError = h('p', { class: 'error', role: 'alert' })
 
   const setupList = h('ul', { class: 'list' })
   const paintSetups = () => refill(setupList, ...state.settings.setups.map((st) => h('li', {},
@@ -73,36 +75,41 @@ export function renderSettings(root: HTMLElement) {
   fill(root, 
     header('Settings'),
     h('section', { class: 'card' },
-      h('h3', {}, 'Your setups'),
+      h('h2', { class: 'card-title' }, 'Your setups'),
       h('p', { class: 'meta' }, 'Where you train and what each place has. Adding exercises and the check-in use them to swap what isn\'t there.'),
       setupList,
       h('button', { class: 'btn wide', onclick: async () => { if (await editSetup(null)) paintSetups() } }, icon('plus'), 'New setup'),
     ),
     h('section', { class: 'card' },
+      h('h2', { class: 'card-title' }, 'Training'),
+      segmented('Do you play basketball?', s.plays ? 'yes' : 'no', [['yes', 'Yes'], ['no', 'No']], (v) => void save({ plays: v === 'yes' }).then(() => renderSettings(root))),
+      h('p', { class: 'meta' }, 'Yes shows game days in programs and asks "Hooping later today?" before a workout. No keeps it to general training.'),
       segmented('Weight units', s.units, [['lb', 'lb'], ['kg', 'kg']], (v) => void save({ units: v })),
       segmented('Demo body', s.body, [['male', 'Male'], ['female', 'Female']], (v) => void save({ body: v })),
       h('label', { class: 'setting' }, h('span', {}, 'Rest for new exercises (seconds)'), rest),
-      segmented('Basketball season', s.inSeason ? 'in' : 'off', [['in', 'In season'], ['off', 'Off season']], (v) => void save({ inSeason: v === 'in' })),
-      h('p', { class: 'meta' }, 'In season, lower-body lifts go up 5 lb at a time instead of 10, and targets leave a rep or two in the tank.'),
-      h('label', { class: 'setting' }, h('span', {}, 'Height'), height),
+      s.plays && segmented('Basketball season', s.inSeason ? 'in' : 'off', [['in', 'In season'], ['off', 'Off season']], (v) => void save({ inSeason: v === 'in' })),
+      s.plays && h('p', { class: 'meta' }, 'In season, lower-body lifts go up 5 lb at a time instead of 10, and targets stop a rep or two short of failure.'),
+      h('label', { class: 'setting' }, h('span', {}, 'Height (shown with your vertical jump goal)'), height),
     ),
     h('section', { class: 'card' },
-      h('h3', {}, 'Your data'),
+      h('h2', { class: 'card-title' }, 'Your data'),
       h('p', { class: 'meta' }, 'Workouts and logs are saved on this phone only. Download a backup now and then, and before you delete the app.'),
       h('div', { class: 'row' },
         h('button', { class: 'btn', onclick: download }, 'Download backup'),
         h('label', { class: 'btn', for: 'restore-file' }, 'Restore backup'), file,
       ),
+      restoreError,
     ),
     h('section', { class: 'card' },
-      h('h3', {}, 'Add to your home screen'),
+      h('h2', { class: 'card-title' }, 'Add to your home screen'),
       h('p', { class: 'meta' }, 'In Safari, tap Share, then Add to Home Screen. The app then opens full screen and works offline.'),
     ),
     h('section', { class: 'card credits' },
-      h('h3', {}, 'Credits'),
+      h('h2', { class: 'card-title' }, 'Credits'),
       h('p', {}, '3D exercises, body models and player: ',
         h('a', { href: 'https://github.com/cihataykas/talktofit-3d-exercises', target: '_blank', rel: 'noopener' }, 'talktofit-3d-exercises'),
         ', MIT License, copyright (c) 2026 Mustafa Cihat Aykaş. The movements are estimates rebuilt from video, not medical advice.'),
+      h('p', {}, 'Number font: Barlow Condensed, SIL Open Font License 1.1.'),
     ),
   )
 }

@@ -26,7 +26,7 @@ describe('program length', () => {
 
 describe('sessions', () => {
   it('opens with a benchmark and builds sets through a phase', () => {
-    expect(sessionWorkout(hooper, 12, 1, 0).name).toMatch(/Benchmark/)
+    expect(sessionWorkout(hooper, 12, 1, 0).name).toMatch(/Test day/)
     const early = sessionWorkout(hooper, 12, 5, 0).blocks.flatMap((b) => b.items).find((i) => i.exercise === 'barbell-squat')!
     const later = sessionWorkout(hooper, 12, 7, 0).blocks.flatMap((b) => b.items).find((i) => i.exercise === 'barbell-squat')!
     expect(early.target).toBe('5')

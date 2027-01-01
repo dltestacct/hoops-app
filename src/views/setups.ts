@@ -1,4 +1,4 @@
-/** Saved setups (Life Time, Home): choosing one, and editing what each has. */
+/** Saved setups (Gym, Home): choosing one, and editing what each has. */
 import { state } from '../app'
 import { gearLabel } from '../checkin'
 import equipment from '../data/equipment.json'

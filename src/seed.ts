@@ -44,7 +44,7 @@ function item(exercise: string, sets: number, target: string, opts: { unit?: Uni
 
 const block = (...items: Item[]): Block => ({ id: id('b'), items })
 
-/** The user's Life Time A/B split, loaded once as an editable example. */
+/** A sample A/B split for demos and tests (loaded with ?demo). New users start without it. */
 export function seedWorkouts(now = Date.now()): Workout[] {
   return [
     {

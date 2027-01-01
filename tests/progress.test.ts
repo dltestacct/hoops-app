@@ -60,9 +60,9 @@ describe('projecting the next session', () => {
     const jumps = { exercise: 'box-jump', sets: 3, target: '3', unit: 'reps' as const }
     expect(project(jumps, [session('box-jump', [[null, 3], [null, 3], [null, 3]])], lb).reason).toBe('hold')
   })
-  it('reminds to leave reps in the tank on lower body in season', () => {
+  it('reminds to stop short of failure on lower body in season', () => {
     const p = project(squat, [session('barbell-squat', [[185, 5], [185, 5], [185, 5], [185, 5]])], { ...lb, inSeason: true })
     expect(p.weight).toBe(190)
-    expect(p.text).toMatch(/in the tank/)
+    expect(p.text).toMatch(/before you fail/)
   })
 })

@@ -1,6 +1,6 @@
 /**
  * Browsing the library to build a workout: the muscle groups, how hard each exercise is, and what a saved setup
- * (Life Time, Home) is missing for it, with the swap to use instead. Pure functions, no DOM.
+ * (Gym, Home) is missing for it, with the swap to use instead. Pure functions, no DOM.
  */
 import { libraryExercise } from './catalog'
 import { bestSwap, needsOf } from './checkin'

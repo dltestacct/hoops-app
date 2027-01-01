@@ -59,7 +59,7 @@ export const PROGRAMS: Program[] = [
   },
   {
     id: 'vertical-jump', name: 'Vertical Jump', section: 'Basketball', setup: 'gym',
-    blurb: 'Jumps, strength and stiff ankles to add inches. Plyos first while you are fresh.',
+    blurb: 'Jumps, strength and springy ankles to add inches. Jumps come first while you are fresh.',
     weeks: { min: 3, max: 12, default: 8 },
     phases: BASE_STRENGTH_POWER,
     benchmark: { name: 'Benchmark', lower: false, exercises: ['jump-rope', 'vertical-jump', 'broad-jump', 'single-leg-hop'] },
@@ -164,9 +164,9 @@ export function sessionWorkout(p: Program, weeks: number, week: number, day: num
   })
   return {
     id: `prog:${p.id}:w${week}d${day}`,
-    name: `${p.name} · Week ${week} · ${isBench ? 'Benchmark' : template.name}`,
+    name: `${p.name} · Week ${week} · ${isBench ? 'Test day' : template.name}`,
     days: [], blocks, updatedAt: 0,
-    note: isBench ? 'Benchmark: log your vertical jump on Home, and go all out on each test.' : `${wk.phase} phase${wk.test ? ': lighter week, then retest' : ''}`,
+    note: isBench ? 'Test day: measures where you are. Log your vertical jump on Home, and go all out on each test.' : `${wk.phase} phase${wk.test ? ': lighter week, then retest' : ''}`,
   }
 }
 

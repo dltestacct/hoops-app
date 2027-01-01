@@ -4,7 +4,8 @@
  */
 import { go, info, onLeave, state } from '../app'
 import { FOOT_ZONES, REGIONS, classifyTap, spotLabel, type FootZone, type Side, type Spot } from '../body'
-import { buildPlan, gearList, needsOf, swapsOf, upsertSpot, type CheckIn, type Plan } from '../checkin'
+import { SESSION_MINUTES, buildPlan, estimateMinutes, gearList, needsOf, swapsOf, upsertSpot, type CheckIn, type Plan } from '../checkin'
+import { nextWorkout } from '../programs'
 import { mountBody, type BodyPicker } from '../demo'
 import { formatTarget, uid, type Session, type Workout } from '../model'
 import { store } from '../store'
@@ -12,11 +13,38 @@ import { unavailableAt } from '../library'
 import { h, header, icon, refill, sheet, toast } from '../ui'
 import { currentSetup, setupChips } from './setups'
 
-/** A workout started from the editor before it was saved. */
+/**
+ * A workout that isn't a saved one: built on the spot, started from the editor before saving, or a program session.
+ * Kept in sessionStorage too, so a refresh mid check-in doesn't lose it.
+ */
 let pending: Workout | null = null
+const PENDING_KEY = 'hoops-pending-workout'
 export function checkIn(workout: Workout) {
   pending = workout
+  try { sessionStorage.setItem(PENDING_KEY, JSON.stringify(workout)) } catch { /* memory is enough */ }
   go(`#/checkin/${encodeURIComponent(workout.id)}`)
+}
+function findWorkout(id: string): Workout | undefined {
+  if (pending?.id === id) return pending
+  const saved = state.workouts.find((w) => w.id === id)
+  if (saved) return saved
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(PENDING_KEY) ?? 'null') as Workout | null
+    if (stored?.id === id) return (pending = stored)
+  } catch { /* fall through */ }
+  // A program session can always be rebuilt from the program.
+  const a = state.settings.program
+  const next = a ? nextWorkout(a, state.sessions, state.settings.defaultRest) : null
+  return next?.id === id ? next : undefined
+}
+
+/** The last session length chosen, so morning lifters aren't switched to Express without asking. */
+const LENGTH_KEY = 'hoops-length'
+function lastLength(): 'express' | 'full' | null {
+  try {
+    const v = localStorage.getItem(LENGTH_KEY)
+    return v === 'express' || v === 'full' ? v : null
+  } catch { return null }
 }
 
 const SEVERITY: [Spot['severity'], string][] = [['stiff', 'Stiff'], ['sore', 'Sore'], ['painful', 'Painful']]
@@ -28,17 +56,18 @@ const LIST_GROUPS: [string, string[]][] = [
 ]
 
 export function renderCheckin(root: HTMLElement, workoutId: string) {
-  const source = pending?.id === workoutId ? pending : state.workouts.find((w) => w.id === workoutId)
+  const source = findWorkout(workoutId)
   if (!source) {
-    refill(root, h('div', { class: 'card' }, h('p', {}, 'This workout could not be found.'), h('a', { class: 'btn', href: '#/today' }, 'Back to today')))
+    refill(root, header('Check in', { back: '#/today' }), h('div', { class: 'card' }, h('p', {}, 'That workout is no longer open. Start it again from Home.'), h('a', { class: 'btn primary', href: '#/today' }, 'Back to Home')))
     return
   }
   const workout: Workout = source
-  const hour = new Date().getHours()
+  const fullMinutes = estimateMinutes(workout)
+  const expressMinutes = Math.min(SESSION_MINUTES.express, fullMinutes)
   const answers: CheckIn = {
     spots: [],
-    // Lunch lifts are Express, evening lifts Full, until changed.
-    length: hour < 15 ? 'express' : 'full',
+    // Whatever you chose last time; Full the first time.
+    length: lastLength() ?? 'full',
     hoopingTonight: false,
     unavailable: [],
     picks: {},
@@ -51,9 +80,11 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
   onLeave(() => body?.dispose())
   /** The spot being described: set by a tap or the list, until it is added. */
   let draft: { region: string; side: Side; zone?: FootZone; point?: number[] } | null = null
-  const points: number[][] = []
+  /** Where each sore spot was tapped, so removing one clears only its marker. */
+  const spotPoints = new Map<string, number[]>()
+  const markAll = (extra?: number[]) => body?.mark([...spotPoints.values(), ...(extra ? [extra] : [])])
 
-  const steps = ['Where it hurts', 'Today', 'Equipment', 'Your workout']
+  const steps = ["How's your body?", 'Today', 'Equipment', 'Your workout']
   const progress = () => h('ol', { class: 'steps', 'aria-label': 'Check-in steps' },
     ...steps.map((label, i) => h('li', { class: i === step ? 'on' : i < step ? 'done' : '', 'aria-current': i === step ? 'step' : null }, label)))
 
@@ -116,26 +147,26 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
             class: `btn sev-${value}`, disabled: !ready,
             onclick: () => {
               answers.spots = upsertSpot(answers.spots, { region: d.region, side: d.side, zone: d.zone, severity: value })
-              if (d.point) points.push(d.point)
-              body?.mark(points)
+              if (d.point) spotPoints.set(spotLabel(d), d.point)
+              markAll()
               draft = null
               renderDetail()
               renderAdded()
             },
           }, label))),
-        h('button', { class: 'btn ghost', onclick: () => { draft = null; body?.mark(points); renderDetail() } }, 'Not this'),
+        h('button', { class: 'btn ghost', onclick: () => { draft = null; markAll(); renderDetail() } }, 'Not this'),
       ))
     }
 
     function renderAdded() {
-      next.textContent = answers.spots.length ? 'Next' : 'Nothing hurts. Next'
+      next.textContent = answers.spots.length ? 'Next' : 'Feeling good. Next'
       refill(added, ...answers.spots.map((s, i) => h('div', { class: 'spot-row' },
         h('span', { class: `dot sev-${s.severity}` }),
         h('span', { class: 'grow' }, `${spotLabel(s)}: ${s.severity}`),
         h('button', { class: 'icon-btn', 'aria-label': `Remove ${spotLabel(s)}`, onclick: () => {
           answers.spots.splice(i, 1)
-          points.splice(0, points.length)
-          body?.mark(points)
+          spotPoints.delete(spotLabel(s))
+          markAll()
           renderAdded()
         } }, icon('close')),
       )))
@@ -144,7 +175,7 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
     void mountBody(host, state.settings.body, (hit) => {
       const { region, side } = classifyTap(hit.joint, hit.along, hit.normal)
       choose(region, side, hit.point)
-      body?.mark([...points, hit.point])
+      markAll(hit.point)
     }).then((picker) => {
       if (step !== 0) return picker?.dispose()
       body = picker
@@ -158,10 +189,18 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
     renderAdded()
     return h('div', { class: 'checkin' },
       host, detail, added, listToggle, list,
-      h('div', { class: 'row end sticky' },
+      h('div', { class: 'row end sticky two-up' },
+        // Nothing to report today: skip straight to the workout with your usual answers.
+        h('button', { class: 'btn huge', onclick: startAsUsual }, 'Start as usual'),
         next,
       ),
     )
+  }
+
+  function startAsUsual() {
+    answers.spots = []
+    answers.hoopingTonight = false
+    show(3)
   }
 
   // Step 2: how long, and hooping later.
@@ -170,12 +209,19 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
     const paint = () => refill(wrap,
       h('h2', { class: 'section' }, 'How long do you have?'),
       h('div', { class: 'choices' },
-        ...([['express', 'Express', '45 min. Main lifts, fewer accessories.'], ['full', 'Full', '90 min. The whole workout.']] as const).map(([value, title, text]) =>
-          h('button', { class: 'choice-card', 'aria-pressed': String(answers.length === value), onclick: () => { answers.length = value; paint() } },
+        ...([
+          ['express', 'Express', fullMinutes <= SESSION_MINUTES.express ? `About ${fullMinutes} min. Already fits, nothing cut.` : `About ${expressMinutes} min. Main lifts, fewer extras.`],
+          ['full', 'Full', `About ${fullMinutes} min. The whole workout.`],
+        ] as const).map(([value, title, text]) =>
+          h('button', { class: 'choice-card', 'aria-pressed': String(answers.length === value), onclick: () => {
+            answers.length = value
+            try { localStorage.setItem(LENGTH_KEY, value) } catch { /* fine */ }
+            paint()
+          } },
             h('strong', {}, title), h('span', {}, text)))),
-      h('h2', { class: 'section' }, 'Hooping later today?'),
-      h('div', { class: 'choices' },
-        ...([[true, 'Yes', 'Fewer jump sets, leave reps in the tank on legs.'], [false, 'No', 'Train as planned.']] as const).map(([value, title, text]) =>
+      state.settings.plays && h('h2', { class: 'section' }, 'Hooping later today?'),
+      state.settings.plays && h('div', { class: 'choices' },
+        ...([[true, 'Yes', 'Fewer jump sets, and leg sets stop a rep or two short.'], [false, 'No', 'Train as planned.']] as const).map(([value, title, text]) =>
           h('button', { class: 'choice-card', 'aria-pressed': String(answers.hoopingTonight === value), onclick: () => { answers.hoopingTonight = value; paint() } },
             h('strong', {}, title), h('span', {}, text)))),
       h('div', { class: 'row end sticky' }, h('button', { class: 'btn primary huge', onclick: () => show(2) }, 'Next')),
@@ -250,11 +296,11 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
     const usable = (id: string) => !needsOf(id).some((g) => answers.unavailable.includes(g))
     options.sort((a, b) => Number(usable(b)) - Number(usable(a)))
     const choice = await sheet(`Instead of ${info(exercise).name}`,
-      h('p', { class: 'meta' }, 'Same muscles, different equipment. Greyed out ones need something you marked as not here.'),
+      h('p', { class: 'meta' }, 'Same muscles, different equipment. Dimmed ones need something you marked as not here.'),
       options.map((id) => ({
         label: `${id === exercise ? 'Keep: ' : ''}${info(id).name}${usable(id) ? '' : ' (missing gear)'}`,
         value: id,
-        kind: answers.picks?.[itemId] === id ? ('primary' as const) : undefined,
+        kind: answers.picks?.[itemId] === id ? ('primary' as const) : usable(id) ? undefined : ('muted' as const),
       })))
     if (!choice) return
     answers.picks ??= {}
@@ -311,6 +357,7 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
     await store.setActiveSession(session.id)
     state.sessions.push(session)
     pending = null
+    try { sessionStorage.removeItem(PENDING_KEY) } catch { /* fine */ }
     if (changed) toast('Workout adjusted for today')
     go(`#/play/${session.id}`)
   }

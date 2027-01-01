@@ -36,6 +36,8 @@ const PATHS: Record<string, string> = {
   cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5',
   copy: 'M9 9h10v10H9zM5 15V5h10',
   close: 'M6 6l12 12M18 6 6 18',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16v-5M12 8h.01',
+  pencil: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
 }
 
 export function icon(name: keyof typeof PATHS | string, label?: string): SVGSVGElement {
@@ -54,18 +56,58 @@ export function icon(name: keyof typeof PATHS | string, label?: string): SVGSVGE
 }
 
 let toastTimer = 0
-export function toast(text: string) {
+/** A short message. With an action (like Undo) it stays longer and the button runs it once. */
+export function toast(text: string, action?: { label: string; run: () => void }) {
   const el = document.getElementById('toast')!
-  el.textContent = text
+  el.replaceChildren(document.createTextNode(text))
+  if (action) {
+    const btn = h('button', { class: 'toast-action', onclick: () => { el.classList.remove('show'); action.run() } }, action.label)
+    el.append(btn)
+  }
+  el.classList.toggle('has-action', !!action)
   el.classList.add('show')
   clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => el.classList.remove('show'), 2600)
+  toastTimer = window.setTimeout(() => el.classList.remove('show'), action ? 6000 : 2600)
 }
 
-/** A bottom sheet. Resolves with the button pressed, or null when dismissed. */
-export function sheet(title: string, body: Child | Child[], actions: { label: string; value: string; kind?: 'primary' | 'danger' }[]): Promise<string | null> {
+/**
+ * Keeps keyboard focus inside a dialog, closes it on Escape, and returns focus to where it came from.
+ * Returns a cleanup to call when the dialog closes.
+ */
+const dialogStack: HTMLElement[] = []
+export function trapFocus(panel: HTMLElement, onEscape: () => void): () => void {
+  const opener = document.activeElement as HTMLElement | null
+  dialogStack.push(panel)
+  const onKey = (e: KeyboardEvent) => {
+    // Only the topmost dialog answers, so Escape in a sheet over the browser closes just the sheet.
+    if (dialogStack[dialogStack.length - 1] !== panel) return
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      onEscape()
+      return
+    }
+    if (e.key !== 'Tab') return
+    const items = [...panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => el.offsetParent !== null)
+    if (!items.length) return
+    const first = items[0], last = items[items.length - 1]
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+  }
+  document.addEventListener('keydown', onKey)
+  return () => {
+    document.removeEventListener('keydown', onKey)
+    dialogStack.splice(dialogStack.indexOf(panel), 1)
+    if (opener && document.contains(opener)) opener.focus({ preventScroll: true })
+  }
+}
+
+/** A bottom sheet (a centered dialog on desktop). Resolves with the button pressed, or null when dismissed. */
+export function sheet(title: string, body: Child | Child[], actions: { label: string; value: string; kind?: 'primary' | 'danger' | 'muted' }[]): Promise<string | null> {
   return new Promise((resolve) => {
+    let release = () => {}
     const close = (value: string | null) => {
+      release()
       backdrop.remove()
       resolve(value)
     }
@@ -79,7 +121,12 @@ export function sheet(title: string, body: Child | Child[], actions: { label: st
     )
     const backdrop = h('div', { class: 'backdrop', onclick: (e: Event) => e.target === backdrop && close(null) }, panel)
     document.body.append(backdrop)
-    panel.querySelector<HTMLElement>('input, button')?.focus()
+    release = trapFocus(panel, () => close(null))
+    // A field first if there is one. With a danger action, Cancel gets focus so Enter never deletes.
+    const danger = actions.some((a) => a.kind === 'danger')
+    const field = panel.querySelector<HTMLElement>('input, select, textarea')
+    const cancel = panel.querySelector<HTMLElement>('.sheet-actions .ghost')
+    ;(field ?? (danger ? cancel : panel.querySelector<HTMLElement>('.sheet-actions button')))?.focus()
   })
 }
 

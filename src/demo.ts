@@ -32,6 +32,19 @@ export async function mountDemo(host: HTMLElement, exerciseId: string, body: Sex
     const opacity = exercise.muscles.map(([, share]) => share)
     await player.load(exercise.id, body, opacity)
     host.classList.remove('loading')
+    // With "reduce motion" on, the demo starts paused; a button plays it.
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      player.pause()
+      const btn = document.createElement('button')
+      btn.className = 'btn demo-play'
+      btn.textContent = 'Play demo'
+      btn.addEventListener('click', () => {
+        if (player.playing) player.pause()
+        else player.play()
+        btn.textContent = player.playing ? 'Pause demo' : 'Play demo'
+      })
+      host.append(btn)
+    }
     return {
       show: (mistake, wrong) => player.compare(mistake, wrong),
       togglePlay() {

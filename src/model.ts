@@ -100,6 +100,8 @@ export interface Settings {
   metrics: Metric[]
   /** The program you're on, if any. */
   program: ActiveProgramRef | null
+  /** Plays basketball: shows game days and "Hooping later today?". Off for general fitness. */
+  plays: boolean
 }
 
 /** Mirrors programs.ts ActiveProgram, kept here so settings stay free of program logic. */
@@ -119,11 +121,11 @@ export const ALL_GEAR = ['barbell', 'ez-bar', 'trap-bar', 'dumbbells', 'kettlebe
   'bike', 'elliptical', 'stair-climber', 'ski-erg', 'climber', 'wall', 'pool', 'lower-body-machine', 'anchor']
 
 export const DEFAULT_SETUPS: Setup[] = [
-  { id: 'gym', name: 'Life Time', gear: [...ALL_GEAR] },
+  { id: 'gym', name: 'Gym', gear: [...ALL_GEAR] },
   { id: 'home', name: 'Home', gear: ['band', 'anchor', 'wall', 'ab-wheel'] },
 ]
 
-export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90, setups: DEFAULT_SETUPS, setup: 'gym', inSeason: true, height: '', goals: [], metrics: [], program: null }
+export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90, setups: DEFAULT_SETUPS, setup: 'gym', inSeason: true, height: '', goals: [], metrics: [], program: null, plays: true }
 
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 

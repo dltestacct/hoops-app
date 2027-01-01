@@ -9,6 +9,10 @@ from urllib.parse import urlparse
 from playwright.sync_api import expect, sync_playwright
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:4173/"
+PLAIN = BASE.split("?")[0]
+# The sample A/B workouts load only with ?demo; new users start without them.
+if "?" not in BASE:
+    BASE += "?demo"
 SHOTS = sys.argv[2] if len(sys.argv) > 2 else "shots"
 os.makedirs(SHOTS, exist_ok=True)
 errors: list[str] = []
@@ -54,7 +58,7 @@ def main():
         shot(page, "03b-legs-home")
         page.get_by_role("button", name="Hard", exact=True).click()
         shot(page, "03c-legs-hard")
-        page.get_by_role("group", name="Setup").get_by_role("button", name="Life Time").click()
+        page.get_by_role("group", name="Setup").get_by_role("button", name="Gym").click()
         page.get_by_role("button", name="All", exact=True).click()
         # Cart: three exercises from two groups, then review with a goal.
         # Preview: tap the row to see the rep in 3D and similar exercises, then add from there.
@@ -94,12 +98,12 @@ def main():
         page.get_by_role("button", name="in cart · Review").click()
         page.get_by_role("button", name="Add 1 to workout").click()
         expect(page.get_by_role("link", name="Skater Bound")).to_be_visible()
-        page.get_by_role("button", name="Superset with the exercise above").last.click()
-        expect(page.locator(".block").last).to_contain_text("Superset of 2")
+        page.get_by_role("button", name="Pair with above").last.click()
+        expect(page.locator(".block").last).to_contain_text("Paired: 2 back to back")
         page.locator(".block").last.scroll_into_view_if_needed()
         shot(page, "04-superset")
         # Undo that superset: take Skater Bound back out, then delete it.
-        page.get_by_role("button", name="Take Skater Bound out of the superset").click()
+        page.get_by_role("button", name="Unpair Skater Bound").click()
         page.get_by_role("button", name="Remove Skater Bound").click()
         page.get_by_role("button", name="Remove", exact=True).click()
         expect(page.get_by_role("link", name="Skater Bound")).to_have_count(0)
@@ -120,7 +124,7 @@ def main():
         page.get_by_role("button", name="Workout B: hinge, pull, posterior").click()
 
         # 4a. Check-in: tap the 3D body, then add a sore left heel from the list.
-        expect(page.get_by_text("Where it hurts", exact=True)).to_be_visible()
+        expect(page.get_by_text("How's your body?", exact=True)).to_be_visible()
         page.wait_for_function("!document.querySelector('.body-pick').classList.contains('loading')", timeout=60000)
         page.wait_for_timeout(1200)
         shot(page, "05a-checkin-body")
@@ -205,14 +209,14 @@ def main():
         page.locator(".widget-card", has_text="Muscles this week").scroll_into_view_if_needed()
         page.wait_for_timeout(400)
         shot(page, "08a3-home-muscles")
-        page.get_by_role("button", name="Goal").click()
+        page.get_by_role("button", name="Goal", exact=True).click()
         page.get_by_role("combobox", name="Goal type").select_option("bodyweight")
         page.get_by_role("textbox", name="Target").fill("185")
         page.get_by_role("button", name="Add goal").click()
         page.get_by_role("button", name="Log weight").click()
         page.get_by_role("textbox", name="Body weight in lb").fill("195")
         page.get_by_role("button", name="Save", exact=True).click()
-        expect(page.locator(".goal")).to_contain_text("195 lb now")
+        expect(page.locator(".goal-row")).to_contain_text("195 lb now")
         page.locator(".widget-card", has_text="Goals").scroll_into_view_if_needed()
         page.wait_for_timeout(400)
         shot(page, "08c-dashboard-goals")
@@ -236,7 +240,7 @@ def main():
         # 6c. Next time, the player targets the leg press from last time (205 x 6 on one set: repeat, not up).
         page.get_by_role("button", name="Choose a workout").click()
         page.get_by_role("button", name="Workout B: hinge, pull, posterior").click()
-        page.get_by_role("button", name="Nothing hurts. Next").click()
+        page.get_by_role("button", name="Feeling good. Next").click()
         page.get_by_role("button", name="Next", exact=True).click()
         page.get_by_role("button", name="See my workout").click()
         page.get_by_role("button", name="Start workout").click()
@@ -270,6 +274,13 @@ def main():
         # 9. Desktop: restore the same backup in a 1440 x 900 window and check the wide layout.
         desk = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1, color_scheme="dark", service_workers="block")
         dp = desk.new_page()
+        # A brand-new user: neutral setups, no workouts, and one clear way to start.
+        dp.goto(PLAIN + "#/today")
+        expect(dp.get_by_role("heading", name="Start with a program")).to_be_visible()
+        dp.screenshot(path=f"{SHOTS}/d0-first-run.png")
+        dp.goto(PLAIN + "#/settings")
+        expect(dp.get_by_text("Gym (last used)")).to_be_visible()
+        expect(dp.get_by_text("Life Time")).to_have_count(0)
         dp.goto(BASE + "#/settings")
         dp.locator("#restore-file").set_input_files(path)
         dp.get_by_role("button", name="Restore", exact=True).click()
@@ -282,8 +293,8 @@ def main():
             dp.wait_for_timeout(700)
             fits(name)
             dp.screenshot(path=f"{SHOTS}/{name}.png")
-        expect(dp.locator(".tabs .brand")).to_be_visible()
         dp.goto(BASE + "#/today")
+        expect(dp.locator(".tabs .brand")).to_be_visible()
         dp.get_by_role("button", name="Build one now").click()
         dp.get_by_role("button", name="Legs", exact=False).first.click()
         dp.wait_for_timeout(500)
@@ -296,7 +307,7 @@ def main():
         dp.wait_for_timeout(800)
         fits("check-in")
         dp.screenshot(path=f"{SHOTS}/d5-checkin.png")
-        dp.get_by_role("button", name="Nothing hurts. Next").click()
+        dp.get_by_role("button", name="Feeling good. Next").click()
         dp.get_by_role("button", name="Next", exact=True).click()
         dp.get_by_role("button", name="See my workout").click()
         dp.get_by_role("button", name="Start workout").click()

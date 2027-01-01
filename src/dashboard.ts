@@ -44,9 +44,12 @@ export function weekStart(at: number): number {
   return d.getTime()
 }
 
-/** Workouts done this week against the plan, and how many weeks in a row met it before this one. */
-export function consistency(sessions: Session[], workouts: Workout[], now = Date.now()) {
-  const planned = workouts.reduce((n, w) => n + w.days.length, 0)
+/**
+ * Workouts done this week against the plan, and how many weeks in a row met it before this one. With a program
+ * active, the plan is its lift days; otherwise the days your saved workouts are planned on.
+ */
+export function consistency(sessions: Session[], workouts: Workout[], now = Date.now(), liftDays?: number[]) {
+  const planned = liftDays?.length ?? workouts.reduce((n, w) => n + w.days.length, 0)
   const goal = Math.max(1, planned)
   const done = (from: number) => sessions.filter((s) => s.endedAt != null && s.sets.length > 0 && s.startedAt >= from && s.startedAt < from + 7 * 864e5).length
   const thisWeek = weekStart(now)
@@ -67,12 +70,13 @@ export interface WeekTarget {
 }
 
 /** The next target for each main lift of the planned workouts, and whether it was done this week. */
-export function weekTargets(workouts: Workout[], sessions: Session[], o: ProgressOptions, now = Date.now()): WeekTarget[] {
+export function weekTargets(workouts: Workout[], sessions: Session[], o: ProgressOptions, now = Date.now(), next?: Workout | null): WeekTarget[] {
   const from = weekStart(now)
   const thisWeek = sessions.filter((s) => s.startedAt >= from && s.endedAt != null)
   const out: WeekTarget[] = []
   const seen = new Set<string>()
-  for (const w of workouts.filter((x) => x.days.length)) {
+  // Your program's next session comes first, then saved workouts planned on days of the week.
+  for (const w of [...(next ? [next] : []), ...workouts.filter((x) => x.days.length)]) {
     for (const item of w.blocks.flatMap((b) => b.items)) {
       if (seen.has(item.exercise) || roleOf(item.exercise) !== 'main') continue
       seen.add(item.exercise)

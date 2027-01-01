@@ -74,13 +74,16 @@ export function project(item: Pick<Item, 'exercise' | 'sets' | 'target' | 'unit'
   const [lo, hi] = repRange(item.target)
   const past = history(item.exercise, sessions)
   const u = o.units
-  const tank = o.inSeason && isLower(item.exercise) ? ' In season: leave a rep or two in the tank.' : ''
+  const tank = o.inSeason && isLower(item.exercise) ? ' In season: stop each set a rep or two before you fail.' : ''
   if (!past.length) {
     return { weight: null, amount: lo, reason: 'first', text: 'First time: pick a weight you could do 2 more reps with.' }
   }
   const [last, before] = past
   if (roleOf(item.exercise) === 'power') {
-    return { weight: last.weight, amount: lo, reason: 'hold', text: 'Jumps and fast lifts stay the same: make every rep fast and clean.' }
+    const text = item.unit === 'sec'
+      ? 'Same time as last time: stay light and quick on your feet.'
+      : 'Jumps and fast lifts stay the same: make every rep fast and clean.'
+    return { weight: last.weight, amount: lo, reason: 'hold', text }
   }
 
   // Bodyweight, holds and carries: add reps, seconds or yards.

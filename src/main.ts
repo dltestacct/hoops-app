@@ -35,7 +35,8 @@ async function route() {
     if (current) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
-  nav.hidden = page === 'play' || page === 'checkin'
+  // Screens with their own sticky action hide the tab bar so nothing covers it.
+  nav.hidden = page === 'play' || page === 'checkin' || page === 'program'
   switch (page) {
     case 'workouts': renderWorkouts(view); break
     case 'workout': renderEditor(view, id); break
@@ -50,12 +51,20 @@ async function route() {
     default: renderToday(view)
   }
   window.scrollTo(0, 0)
-  view.querySelector<HTMLElement>('h1')?.setAttribute('tabindex', '-1')
+  // Move focus to the new page's title so screen readers announce the page change.
+  const title = view.querySelector<HTMLElement>('h1')
+  if (title && routedOnce) {
+    title.setAttribute('tabindex', '-1')
+    title.focus({ preventScroll: true })
+  }
+  routedOnce = true
 }
+let routedOnce = false
 
 async function start() {
   try {
-    await store.seedOnce()
+    // Sample workouts only for demos and tests (?demo): new users start with neutral setups and no workouts.
+    await store.seedOnce(new URLSearchParams(location.search).has('demo'))
     await reload()
     const active = await store.activeSession()
     if (active && !location.hash) location.hash = `#/play/${active}`

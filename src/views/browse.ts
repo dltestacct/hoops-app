@@ -11,11 +11,14 @@ import { uid, type Item } from '../model'
 import { EXTRA_EXERCISES } from '../seed'
 import { GOALS, prescribe, recommendedOrder, rxLabel, type Goal } from '../prescribe'
 import { store } from '../store'
-import { h, icon, refill, sheet, toast } from '../ui'
+import { h, icon, refill, sheet, toast, trapFocus } from '../ui'
 import { currentSetup, editSetup, setupChips } from './setups'
 
 /** Where the browser was left, so reopening it lands in the same group while building a workout. */
 const last: { group: string | null; level: Level | null; only: boolean } = { group: null, level: null, only: false }
+
+/** The cart survives closing the browser until its exercises are added. */
+const kept: { cart: string[]; swappedFor: Map<string, string> } = { cart: [], swappedFor: new Map() }
 
 const GOAL_KEY = 'hoops-goal'
 function savedGoal(): Goal {
@@ -37,13 +40,19 @@ const gearText = (ids: string[]) => ids.map((g) => gearLabel(g).toLowerCase()).j
 export function pickExercises(onAdd: (items: Omit<Item, 'id'>[]) => void) {
   const query = h('input', { type: 'search', placeholder: 'Search 680 exercises by name', 'aria-label': 'Search exercises', autocomplete: 'off', enterkeyhint: 'search' })
   const body = h('div', { class: 'browse', 'aria-live': 'polite' })
+  let release = () => {}
   const close = () => {
     demo?.dispose()
+    release()
     overlay.remove()
+    // Closing keeps the cart for next time instead of silently emptying it.
+    kept.cart = cart
+    kept.swappedFor = swappedFor
+    if (cart.length) toast(`${cart.length} ${cart.length === 1 ? 'exercise' : 'exercises'} kept in your cart`)
   }
   /** Exercise ids in the cart, with what each replaced when it is a swap. */
-  let cart: string[] = []
-  const swappedFor = new Map<string, string>()
+  let cart: string[] = [...kept.cart]
+  const swappedFor = new Map<string, string>(kept.swappedFor)
   let goal = savedGoal()
   let reviewing = false
   /** Exercises opened from the list, newest last: back goes to the one before. */
@@ -222,6 +231,8 @@ export function pickExercises(onAdd: (items: Omit<Item, 'id'>[]) => void) {
       reviewing
         ? h('button', { class: 'btn primary huge', disabled: cart.length === 0, onclick: () => {
           const items = cart.map((id) => prescribe(id, goal, state.settings.defaultRest))
+          cart = []
+          swappedFor.clear()
           close()
           onAdd(items)
         } }, icon('plus'), `Add ${cart.length} to workout`)
@@ -328,5 +339,7 @@ export function pickExercises(onAdd: (items: Omit<Item, 'id'>[]) => void) {
     bar,
   )
   document.body.append(overlay)
+  release = trapFocus(overlay, close)
   paint()
+  query.focus({ preventScroll: true })
 }

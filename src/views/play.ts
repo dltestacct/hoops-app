@@ -1,9 +1,13 @@
 import { go, info, onLeave, state } from '../app'
 import { mountDemo, type Demo } from '../demo'
-import { buildSteps, formatClock, formatDuration, formatTarget, lastSets, targetNumber, type Session, type SetLog, type Step } from '../model'
+import { buildSteps, formatClock, formatDuration, formatTarget, lastSets, targetNumber, type Session, type SetLog, type Step, type Workout } from '../model'
 import { project, projectionLabel } from '../progress'
 import { store } from '../store'
-import { h, icon, numberInput, readNumber, sheet, toast, fill, refill } from '../ui'
+import { confirmAction, h, icon, numberInput, readNumber, sheet, toast, fill, refill } from '../ui'
+import { libraryExercise } from '../catalog'
+import { needsOf } from '../checkin'
+import { uid } from '../model'
+import { programById, programProgress, planWeeks } from '../programs'
 
 const UNIT_WORD = { reps: 'Reps', sec: 'Seconds', yd: 'Yards' } as const
 
@@ -71,7 +75,8 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
     return
   }
   const live: Session = session
-  const steps = buildSteps(workout)
+  const plan: Workout = workout
+  const steps = buildSteps(plan)
   const isLogged = (s: Step) => live.sets.some((l) => l.item === s.item.id && l.set === s.set)
   let index = Math.max(0, steps.findIndex((s) => !isLogged(s)))
   if (steps.every(isLogged)) index = steps.length
@@ -106,15 +111,50 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
     const left = steps.filter((s) => !isLogged(s)).length
     const choice = await sheet('End workout?', h('p', {}, left ? `${left} sets are not logged. Logged sets are kept.` : 'Every set is logged.'), [
       { label: 'Save and finish', value: 'finish', kind: 'primary' },
+      { label: 'Leave, finish later', value: 'later' },
       { label: 'Discard this workout', value: 'discard', kind: 'danger' },
     ])
     if (choice === 'finish') await finish()
+    // The session stays open; Home shows a Continue card.
+    if (choice === 'later') go('#/today')
     if (choice === 'discard') {
+      const n = live.sets.length
+      if (n && !(await confirmAction('Discard workout', `Delete ${n} logged ${n === 1 ? 'set' : 'sets'}? This can't be undone.`, `Delete ${n} ${n === 1 ? 'set' : 'sets'}`))) return
       await store.deleteSession(live.id)
       await store.setActiveSession(null)
       state.sessions = state.sessions.filter((s) => s.id !== live.id)
       go('#/today')
     }
+  }
+
+  /** The 3D demo (or written cues) for an exercise, reused across sets of the same one. */
+  function showDemo(exercise: string) {
+    if (demoFor === exercise) return
+    demoFor = exercise
+    demo?.dispose()
+    demo = null
+    const ex = info(exercise)
+    if (ex.hasDemo) {
+      void mountDemo(demoHost, exercise, state.settings.body).then((d) => {
+        if (demoFor === exercise) demo = d
+        else d?.dispose()
+      })
+    } else {
+      demoHost.classList.remove('loading')
+      demoHost.replaceChildren(h('div', { class: 'cues' }, h('strong', {}, 'How to do it'), h('p', {}, ex.cues || 'No 3D demo for this exercise.')))
+    }
+  }
+
+  /** Form cues in a sheet, so checking form never leaves the player or loses typed numbers. */
+  function showForm(exercise: string) {
+    const lib = libraryExercise(exercise)
+    const ex = info(exercise)
+    const body = lib
+      ? [h('p', { class: 'meta' }, `Works ${ex.muscles.slice(0, 3).join(', ').toLowerCase()}.`),
+        h('p', { class: 'label' }, 'Common mistakes to avoid'),
+        h('ul', { class: 'form-list' }, ...lib.mistakes.map(([, , label]) => h('li', {}, label)))]
+      : [h('p', {}, ex.cues || 'No cues written for this exercise yet.')]
+    void sheet(ex.name, body, [])
   }
 
   /** Today's target from past sessions: the weight and reps to aim for on every set. */
@@ -150,24 +190,18 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
     const step = steps[index]
     const ex = info(step.item.exercise)
 
-    if (demoFor !== step.item.exercise) {
-      demoFor = step.item.exercise
-      demo?.dispose()
-      demo = null
-      if (ex.hasDemo) {
-        const want = step.item.exercise
-        void mountDemo(demoHost, want, state.settings.body).then((d) => {
-          if (demoFor === want) demo = d
-          else d?.dispose()
-        })
-      } else {
-        demoHost.classList.remove('loading')
-        demoHost.replaceChildren(h('div', { class: 'cues' }, h('strong', {}, 'How to do it'), h('p', {}, ex.cues || 'No 3D demo for this exercise.')))
-      }
-    }
+    showDemo(step.item.exercise)
 
     const unit = step.item.unit
     const weight = numberInput({ value: prefillWeight(step), placeholder: '0', 'aria-label': `Weight in ${state.settings.units}`, class: 'big' })
+    // Timed, distance and bodyweight sets hide the weight box unless you add weight yourself.
+    const usesWeight = unit === 'reps' && (needsOf(step.item.exercise).length > 0 || weight.value !== '')
+    const weightField = h('label', { hidden: !usesWeight }, h('span', {}, `Weight (${state.settings.units})`), stepper(weight, state.settings.units === 'lb' ? 5 : 2.5, 'Weight'))
+    const addWeight = !usesWeight && h('button', { class: 'link-btn add-weight', onclick: (e: Event) => {
+      weightField.hidden = false
+      ;(e.currentTarget as HTMLElement).remove()
+      weight.focus()
+    } }, 'Add weight')
     const target = projectionFor(step)
     const amount = numberInput({ value: target.reason === 'first' ? targetNumber(step.item.target) ?? '' : target.amount, placeholder: '0', 'aria-label': UNIT_WORD[unit], class: 'big' })
     const previous = lastSets(state.sessions.filter((s) => s.id !== live.id), step.item.exercise)
@@ -180,7 +214,8 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
       unlockAudio()
       const entry: SetLog = {
         item: step.item.id, exercise: step.item.exercise, set: step.set,
-        weight: readNumber(weight), amount: readNumber(amount), unit, at: Date.now(),
+        // An empty amount counts as the target, never a blank entry.
+        weight: weightField.hidden ? null : readNumber(weight), amount: readNumber(amount) ?? targetNumber(step.item.target) ?? null, unit, at: Date.now(),
       }
       live.sets = live.sets.filter((l) => !(l.item === entry.item && l.set === entry.set))
       live.sets.push(entry)
@@ -195,26 +230,29 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
 
     refill(panel, 
       h('div', { class: 'now' },
-        h('p', { class: 'eyebrow' }, `${step.label.length > 1 ? `${step.label} · ` : ''}Set ${step.set} of ${step.item.sets}`),
-        h('h2', {}, h('a', { href: `#/exercise/${encodeURIComponent(step.item.exercise)}` }, ex.name)),
+        h('h2', {}, ex.name),
+        h('p', { class: 'set-count' }, `${step.label.length > 1 ? `${step.label} · ` : ''}Set ${step.set} of ${step.item.sets}`,
+          h('button', { class: 'link-btn form-link', onclick: () => showForm(step.item.exercise) }, icon('info'), 'Form tips')),
         h('p', { class: 'target' }, formatTarget(step.item)),
         step.item.note && h('p', { class: 'note' }, step.item.note),
         target.reason !== 'first' && h('p', { class: `today-target reason-${target.reason}` },
           h('strong', {}, `Today: ${projectionLabel(target, unit, state.settings.units)}`), h('span', {}, target.text)),
         h('p', { class: 'meta' }, `Last time: ${prevText}`),
       ),
-      h('div', { class: 'log-grid' },
-        h('label', {}, h('span', {}, `Weight (${state.settings.units})`), stepper(weight, state.settings.units === 'lb' ? 5 : 2.5, 'Weight')),
+      h('div', { class: `log-grid ${usesWeight ? '' : 'single'}` },
+        weightField,
         h('label', {}, h('span', {}, UNIT_WORD[unit]), stepper(amount, unit === 'sec' ? 5 : 1, UNIT_WORD[unit])),
       ),
+      addWeight,
       h('button', { class: 'btn primary huge', onclick: log }, icon('check'), 'Log set'),
       h('div', { class: 'row between' },
         h('button', { class: 'btn ghost', disabled: index === 0, onclick: () => { index = Math.max(0, index - 1); showStep() } }, 'Previous'),
         h('span', { class: 'meta' }, `${live.sets.length} of ${steps.length} sets`),
         h('button', { class: 'btn ghost', onclick: () => { index++; showStep() } }, 'Skip'),
       ),
-      next.length > 0 && h('div', { class: 'up-next' }, h('p', { class: 'eyebrow' }, 'Up next'),
-        h('ol', {}, ...next.map((s) => h('li', {}, `${info(s.item.exercise).name}`, h('small', {}, ` set ${s.set}`))))),
+      next.length > 0 && h('div', { class: 'up-next' }, h('h3', { class: 'up-next-title' }, 'Up next · tap to jump'),
+        h('ol', {}, ...next.map((s) => h('li', {}, h('button', { class: 'up-next-item', onclick: () => { index = steps.indexOf(s); showStep() } },
+          info(s.item.exercise).name, h('small', {}, ` set ${s.set}`)))))),
     )
   }
 
@@ -225,6 +263,8 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
     const ring = h('div', { class: 'ring', style: '--p: 1' }, clock)
     const status = h('p', { class: 'sr-only', 'aria-live': 'polite' }, `Rest ${formatClock(seconds)}`)
     const up = steps[index]
+    // Rest is when you set up the next movement, so show it.
+    if (up) showDemo(up.item.exercise)
     const tick = () => {
       const left = (end - Date.now()) / 1000
       clock.textContent = formatClock(left)
@@ -237,7 +277,7 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
     }
     refill(panel, 
       h('div', { class: 'rest' },
-        h('p', { class: 'eyebrow' }, 'Rest'),
+        h('h2', { class: 'rest-title' }, 'Rest'),
         ring, status,
         h('div', { class: 'row center' },
           h('button', { class: 'btn', onclick: () => { end -= 15000; total = Math.max(1, total - 15); tick() } }, '−15s'),
@@ -252,15 +292,70 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
 
   function showDone() {
     clearInterval(restTimer)
-    refill(panel, 
+    const skipped = steps.filter((st) => !isLogged(st))
+    // Sets left unlogged: say so instead of celebrating.
+    if (skipped.length) {
+      refill(panel,
+        h('div', { class: 'done' },
+          h('h2', {}, `${skipped.length} ${skipped.length === 1 ? 'set' : 'sets'} skipped`),
+          h('p', { class: 'meta' }, `${live.sets.length} of ${steps.length} sets logged.`),
+          h('button', { class: 'btn primary huge', onclick: () => { index = steps.indexOf(skipped[0]); showStep() } }, 'Go back to skipped sets'),
+          h('button', { class: 'btn', onclick: () => void autoFinish() }, 'Finish anyway'),
+        ),
+      )
+      return
+    }
+    void autoFinish()
+  }
+
+  /** Every set is in: the session counts straight away, with Undo in case the last tap was a mistake. */
+  async function autoFinish() {
+    clearInterval(restTimer)
+    live.endedAt = Date.now()
+    await persist()
+    await store.setActiveSession(null)
+    const a = state.settings.program
+    const p = a && programById(a.id)
+    const inProgram = !!(a && p && live.workout.startsWith(`prog:${a.id}:`))
+    const prog = inProgram ? programProgress(a!, state.sessions) : null
+    const unsaved = !live.workout.startsWith('prog:') && !state.workouts.some((w) => w.id === live.workout)
+    refill(panel,
       h('div', { class: 'done' },
         icon('check'),
-        h('h2', {}, 'Workout complete'),
-        h('p', { class: 'meta' }, `${live.sets.length} sets in ${formatDuration(Date.now() - live.startedAt)}`),
-        h('button', { class: 'btn primary huge', onclick: finish }, 'Save workout'),
-        h('button', { class: 'btn ghost', onclick: () => { index = Math.max(0, steps.length - 1); showStep() } }, 'Go back to the last set'),
+        h('h2', {}, 'Workout saved'),
+        h('p', { class: 'meta' }, `${live.sets.length} sets in ${formatDuration(live.endedAt - live.startedAt)}`),
+        prog && p && h('div', { class: 'done-program' },
+          h('p', { class: 'label' }, `${p.name} · Week ${prog.week} of ${planWeeks(p, a!.weeks).length}`),
+          h('div', { class: 'pbar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': prog.total, 'aria-valuenow': prog.done, 'aria-label': 'Program progress' },
+            h('span', { style: `width:${Math.round(prog.pct * 100)}%` })),
+          h('p', { class: 'meta' }, prog.complete ? 'Program complete. Retest and pick your next one.' : `${prog.done} of ${prog.total} workouts done`)),
+        unsaved && h('button', { class: 'btn', onclick: saveAsWorkout }, icon('plus'), 'Save as a workout'),
+        h('a', { class: 'btn primary huge', href: `#/session/${live.id}` }, 'See summary'),
+        h('button', { class: 'btn ghost', onclick: undoLast }, 'Undo last set'),
       ),
     )
+  }
+
+  async function undoLast() {
+    live.endedAt = null
+    live.sets.pop()
+    await persist()
+    await store.setActiveSession(live.id)
+    index = Math.max(0, steps.findIndex((st) => !isLogged(st)))
+    showStep()
+  }
+
+  /** A workout built on the spot can be kept for next time. */
+  async function saveAsWorkout(e: Event) {
+    const btn = e.currentTarget as HTMLButtonElement
+    const name = h('input', { value: plan.name === `Today's workout` ? '' : plan.name, placeholder: 'Upper body quick', 'aria-label': 'Workout name', autocomplete: 'off' })
+    const ok = await sheet('Save as a workout', h('label', {}, h('span', {}, 'Name'), name), [{ label: 'Save', value: 'save', kind: 'primary' }])
+    if (ok !== 'save') return
+    const saved: Workout = { ...structuredClone(plan), id: uid('w'), name: name.value.trim() || 'My workout', days: [], updatedAt: Date.now() }
+    await store.saveWorkout(saved)
+    state.workouts.push(saved)
+    btn.remove()
+    toast(`Saved to your workouts`)
   }
 
   fill(root, 

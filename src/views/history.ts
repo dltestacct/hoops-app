@@ -32,7 +32,8 @@ export function renderHistory(root: HTMLElement) {
   const unit = state.settings.units
   fill(root, 
     header('History'),
-    done.length === 0 && h('article', { class: 'card empty' }, h('h3', {}, 'No workouts logged yet'), h('p', {}, 'Finished workouts show up here, with your progress on each lift.')),
+    done.length === 0 && h('article', { class: 'card empty' }, h('h2', { class: 'card-title' }, 'No workouts logged yet'), h('p', {}, 'Finished workouts show up here, with your progress on each lift.'),
+      h('a', { class: 'btn primary', href: '#/choose' }, 'Start a workout')),
     progress.length > 0 && h('h2', { class: 'section' }, 'Progress'),
     progress.length > 0 && h('ul', { class: 'list' }, ...progress.slice(0, 12).map((p) =>
       h('li', {}, h('a', { class: 'list-row', href: `#/exercise/${encodeURIComponent(p.exercise)}` },

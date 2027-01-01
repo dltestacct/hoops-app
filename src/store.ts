@@ -78,11 +78,14 @@ export const store = {
   activeSession: () => kvGet<string>('active'),
   setActiveSession: (id: string | null) => put('kv', { key: 'active', value: id }),
 
-  /** Loads the starting split the first time the app opens, and never again. */
-  async seedOnce(): Promise<void> {
+  /**
+   * Adds the built-in extra exercises on every start. The sample A/B workouts load only for demos and tests
+   * (`withSamples`), once: new users start with no workouts.
+   */
+  async seedOnce(withSamples = false): Promise<void> {
     const have = new Set((await all<CustomExercise>('custom')).map((c) => c.id))
     for (const { id, name, cues } of EXTRA_EXERCISES) if (!have.has(id)) await put('custom', { id, name, cues })
-    if (await kvGet<boolean>('seeded')) return
+    if (!withSamples || (await kvGet<boolean>('seeded'))) return
     for (const c of SEED_CUSTOM) await put('custom', c)
     for (const w of seedWorkouts()) await put('workouts', w)
     await put('kv', { key: 'seeded', value: true })

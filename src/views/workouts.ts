@@ -1,9 +1,10 @@
-import { go, info, reload, state } from '../app'
+import { go, info, onLeave, reload, state } from '../app'
 import { buildSteps, joinWithAbove, move, splitItem, uid, type Block, type Item, type Unit, type Workout } from '../model'
 import { store } from '../store'
 import { confirmAction, h, header, icon, numberInput, readNumber, toast, fill, refill } from '../ui'
 import { pickExercises } from './browse'
 import { checkIn } from './checkin'
+import { WEEK_ORDER } from './programs'
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const DAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -16,7 +17,7 @@ export function renderWorkouts(root: HTMLElement) {
     go(`#/workout/${w.id}`)
   }
   fill(root, 
-    header('Workouts', { action: h('button', { class: 'icon-btn', 'aria-label': 'New workout', onclick: create }, icon('plus')) }),
+    header('Workouts'),
     state.workouts.length === 0
       ? h('article', { class: 'card empty' }, h('p', {}, 'No workouts yet.'), h('button', { class: 'btn primary', onclick: create }, icon('plus'), 'New workout'))
       : h('ul', { class: 'list' }, ...state.workouts.map((w) =>
@@ -24,7 +25,7 @@ export function renderWorkouts(root: HTMLElement) {
           h('span', { class: 'grow' }, h('strong', {}, w.name), h('small', {}, `${buildSteps(w).length} sets${w.days.length ? `, ${w.days.map((d) => DAY_LABELS[d].slice(0, 3)).join(' ')}` : ''}`)),
           icon('back'),
         )))),
-    h('button', { class: 'btn wide', onclick: create }, icon('plus'), 'New workout'),
+    state.workouts.length > 0 && h('button', { class: 'btn wide', onclick: create }, icon('plus'), 'New workout'),
   )
 }
 
@@ -35,12 +36,21 @@ export function renderEditor(root: HTMLElement, id: string) {
     return
   }
   let draft: Workout = structuredClone(found)
+  // A workout left with no exercises is dropped, so "New workout" doesn't pile up empty records.
+  onLeave(() => {
+    if (draft.blocks.length === 0 && state.workouts.some((w) => w.id === draft.id)) {
+      void store.deleteWorkout(draft.id)
+      state.workouts = state.workouts.filter((w) => w.id !== draft.id)
+    }
+  })
+  const status = h('span', { class: 'save-status', role: 'status', 'aria-live': 'polite' }, 'Changes save as you go')
 
   const save = async (next: Workout, redraw = true) => {
     draft = { ...next, updatedAt: Date.now() }
     await store.saveWorkout(draft)
     const i = state.workouts.findIndex((w) => w.id === draft.id)
     state.workouts[i] = draft
+    status.textContent = 'Saved'
     if (redraw) draw()
   }
   const setBlocks = (blocks: Block[]) => save({ ...draft, blocks })
@@ -71,7 +81,7 @@ export function renderEditor(root: HTMLElement, id: string) {
       h('div', { class: 'item-head' },
         superset && h('span', { class: 'letter' }, String.fromCharCode(65 + i)),
         h('a', { class: 'grow item-name', href: `#/exercise/${encodeURIComponent(it.exercise)}` }, ex.name, ex.hasDemo && icon('cube', '3D demo')),
-        superset && h('button', { class: 'icon-btn', 'aria-label': `Take ${ex.name} out of the superset`, onclick: () => setBlocks(splitItem(draft.blocks, b, i)) }, icon('unlink')),
+        superset && h('button', { class: 'icon-btn', 'aria-label': `Unpair ${ex.name}`, title: 'Unpair', onclick: () => setBlocks(splitItem(draft.blocks, b, i)) }, icon('unlink')),
         h('button', { class: 'icon-btn', 'aria-label': `Remove ${ex.name}`, onclick: async () => {
           if (!(await confirmAction('Remove exercise', `Remove ${ex.name} from this workout?`, 'Remove'))) return
           const blocks = draft.blocks.map((bl, bi) => bi !== b ? bl : { ...bl, items: bl.items.filter((_, ii) => ii !== i) }).filter((bl) => bl.items.length)
@@ -98,18 +108,19 @@ export function renderEditor(root: HTMLElement, id: string) {
     note.addEventListener('change', () => save({ ...draft, note: note.value.trim() || undefined }, false))
 
     refill(body, 
-      name,
+      h('label', { class: 'title-field' }, h('span', { class: 'sr-only' }, 'Workout name'), name, icon('pencil')),
+      status,
       h('fieldset', { class: 'days' }, h('legend', {}, 'Planned days'),
-        ...DAY_LETTERS.map((letter, d) => h('button', {
+        ...WEEK_ORDER.map((d) => [DAY_LETTERS[d], d] as const).map(([letter, d]) => h('button', {
           class: 'day', 'aria-pressed': String(draft.days.includes(d)), 'aria-label': DAY_LABELS[d],
           onclick: () => save({ ...draft, days: draft.days.includes(d) ? draft.days.filter((x) => x !== d) : [...draft.days, d].sort() }),
         }, letter))),
       note,
-      draft.blocks.length === 0 && h('p', { class: 'hint' }, 'Add your first exercise. To superset two exercises, add both, then tap the link button on the second one.'),
+      draft.blocks.length === 0 && h('p', { class: 'hint' }, 'Add your first exercise. To do two exercises back to back, add both, then tap "Pair with above" on the second one.'),
       ...draft.blocks.map((block, b) => h('section', { class: `block ${block.items.length > 1 ? 'superset' : ''}` },
         h('div', { class: 'block-head' },
-          h('span', { class: 'block-label' }, block.items.length > 1 ? `Superset of ${block.items.length}` : `Exercise ${b + 1}`),
-          b > 0 && h('button', { class: 'icon-btn', 'aria-label': 'Superset with the exercise above', title: 'Superset with above', onclick: () => setBlocks(joinWithAbove(draft.blocks, b)) }, icon('link')),
+          h('span', { class: 'block-label' }, block.items.length > 1 ? `Paired: ${block.items.length} back to back` : `Exercise ${b + 1}`),
+          b > 0 && h('button', { class: 'btn ghost pair-btn', onclick: () => setBlocks(joinWithAbove(draft.blocks, b)) }, icon('link'), 'Pair with above'),
           h('button', { class: 'icon-btn', 'aria-label': 'Move up', disabled: b === 0, onclick: () => setBlocks(move(draft.blocks, b, -1)) }, icon('up')),
           h('button', { class: 'icon-btn', 'aria-label': 'Move down', disabled: b === draft.blocks.length - 1, onclick: () => setBlocks(move(draft.blocks, b, 1)) }, icon('down')),
         ),

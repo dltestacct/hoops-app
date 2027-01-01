@@ -31,6 +31,8 @@ describe('dashboard numbers', () => {
       s(monday + 3600e3, [['barbell-squat', 185, 5]]),
     ]
     expect(consistency(sessions, plan, monday + 2 * DAY)).toEqual({ done: 1, planned: 2, streak: 2 })
+    // On a 3-day program, the week's goal is the program's lift days.
+    expect(consistency(sessions, plan, monday + 2 * DAY, [0, 3, 5]).planned).toBe(3)
   })
   it("lists this week's targets for main lifts", () => {
     const plan = [{ id: 'a', name: 'A', days: [0], updatedAt: 0, blocks: [{ id: 'b', items: [
@@ -44,6 +46,9 @@ describe('dashboard numbers', () => {
     const done = weekTargets(plan, [s(monday - 7 * DAY, [['barbell-squat', 185, 5]]), s(monday + 3600e3, [['barbell-squat', 195, 5]])], { units: 'lb', inSeason: false }, monday + DAY)
     expect(done[0]).toMatchObject({ met: true })
     expect(done[0].projection.weight).toBe(205)
+    // A program's next session feeds targets even with no saved workouts planned.
+    const viaProgram = weekTargets([], [], { units: 'lb', inSeason: false }, monday, plan[0])
+    expect(viaProgram.map((x) => x.exercise)).toEqual(['barbell-squat'])
   })
   it('tracks goals up (lifts, jumps) and down (body weight)', () => {
     const lift = goalProgress({ id: 'g', kind: 'lift', exercise: 'barbell-squat', value: 300 },

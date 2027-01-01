@@ -67,6 +67,6 @@ describe('browsing for a setup', () => {
     const old = JSON.stringify({ app: 'hoops', version: 1, workouts: [], sessions: [], customExercises: [], settings: { units: 'kg', body: 'male', defaultRest: 60 } })
     const b = parseBackup(old)
     expect(b.settings.units).toBe('kg')
-    expect(b.settings.setups.map((s) => s.name)).toEqual(['Life Time', 'Home'])
+    expect(b.settings.setups.map((s) => s.name)).toEqual(['Gym', 'Home'])
   })
 })
