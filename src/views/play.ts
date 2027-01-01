@@ -269,8 +269,8 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
       h('h1', {}, workout.name),
       h('span', { class: 'icon-btn spacer' }),
     ),
-    demoHost,
-    panel,
+    // Side by side on a wide screen: the 3D demo left, logging right.
+    h('div', { class: 'play-body' }, demoHost, panel),
   )
   showStep()
 }

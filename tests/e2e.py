@@ -267,6 +267,48 @@ def main():
         assert '"app": "hoops"' in text and "205" in text, "backup is missing data"
         shot(page, "10-settings")
 
+        # 9. Desktop: restore the same backup in a 1440 x 900 window and check the wide layout.
+        desk = browser.new_context(viewport={"width": 1440, "height": 900}, device_scale_factor=1, color_scheme="dark", service_workers="block")
+        dp = desk.new_page()
+        dp.goto(BASE + "#/settings")
+        dp.locator("#restore-file").set_input_files(path)
+        dp.get_by_role("button", name="Restore", exact=True).click()
+        dp.wait_for_timeout(800)
+        def fits(where):
+            over = dp.evaluate("document.documentElement.scrollWidth - innerWidth")
+            assert over <= 1, f"{where}: page is {over}px wider than the window"
+        for hash_, name in [("#/today", "d1-home"), ("#/choose", "d2-choose"), ("#/program/hooper-athlete", "d3-program")]:
+            dp.goto(BASE + hash_)
+            dp.wait_for_timeout(700)
+            fits(name)
+            dp.screenshot(path=f"{SHOTS}/{name}.png")
+        expect(dp.locator(".tabs .brand")).to_be_visible()
+        dp.goto(BASE + "#/today")
+        dp.get_by_role("button", name="Build one now").click()
+        dp.get_by_role("button", name="Legs", exact=False).first.click()
+        dp.wait_for_timeout(500)
+        fits("browser")
+        dp.screenshot(path=f"{SHOTS}/d4-browser.png")
+        dp.get_by_role("button", name="Close").click()
+        dp.get_by_role("button", name="Choose a workout").click()
+        dp.get_by_role("button", name="Workout B: hinge, pull, posterior").click()
+        dp.wait_for_function("!document.querySelector('.body-pick').classList.contains('loading')", timeout=60000)
+        dp.wait_for_timeout(800)
+        fits("check-in")
+        dp.screenshot(path=f"{SHOTS}/d5-checkin.png")
+        dp.get_by_role("button", name="Nothing hurts. Next").click()
+        dp.get_by_role("button", name="Next", exact=True).click()
+        dp.get_by_role("button", name="See my workout").click()
+        dp.get_by_role("button", name="Start workout").click()
+        dp.wait_for_function("document.querySelector('.play-body .demo') && !document.querySelector('.play-body .demo').classList.contains('loading')", timeout=60000)
+        dp.wait_for_timeout(1500)
+        fits("player")
+        box = dp.locator(".play-body .demo").bounding_box()
+        panel = dp.locator(".play-panel").bounding_box()
+        assert panel["x"] > box["x"] + box["width"] - 1, "player panel should sit beside the demo on desktop"
+        dp.screenshot(path=f"{SHOTS}/d6-player.png")
+        desk.close()
+
         demo_ok = page.evaluate("1")
         browser.close()
 

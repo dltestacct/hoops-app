@@ -19,6 +19,7 @@ const tabs: [hash: string, label: string, iconName: string][] = [
   ['#/settings', 'Settings', 'gear'],
 ]
 const nav = h('nav', { class: 'tabs', 'aria-label': 'Main' },
+  h('span', { class: 'brand', 'aria-hidden': 'true' }, 'Hoops'),
   ...tabs.map(([hash, label, name]) => h('a', { href: hash, class: 'tab' }, icon(name), h('span', {}, label))))
 document.body.append(nav)
 
