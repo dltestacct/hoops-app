@@ -533,3 +533,38 @@ h1:focus { outline: none; }
 .demo-play { position: absolute; left: 12px; bottom: 12px; min-height: 44px; }
 
 ::placeholder { color: color-mix(in srgb, var(--ink-2) 85%, transparent); opacity: 1; }
+
+/* Program workouts by week (GBG-style list) and workout preview */
+.program-weeks { padding-bottom: 6px; }
+.week { border-top: 1px solid var(--line); margin: 0 -16px; }
+.week:first-of-type { margin-top: 8px; }
+.week > summary { list-style: none; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; min-height: 56px; padding: 8px 16px; cursor: pointer; }
+.week > summary::-webkit-details-marker { display: none; }
+.week > summary::after { content: ''; grid-column: 2; grid-row: 1 / span 2; width: 9px; height: 9px; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(45deg); transition: transform .2s; margin-right: 4px; }
+.week[open] > summary::after { transform: rotate(225deg); }
+.week-name { font-weight: 700; font-size: 16px; }
+.week-done { color: var(--done); }
+.week-about { grid-column: 1; font-size: 13px; color: var(--ink-2); }
+.session-list { list-style: none; margin: 0; padding: 0 0 8px; }
+.session-row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; text-decoration: none; color: inherit; }
+.session-row:hover, .session-row:focus-visible { background: var(--raised-2); }
+.session-row .grow { display: grid; gap: 2px; min-width: 0; }
+.session-row strong { font-size: 15px; }
+.session-row small { color: var(--ink-2); font-size: 13px; line-height: 1.35; }
+.session-row .session-day { color: var(--accent); font-weight: 600; font-size: 12px; text-transform: none; }
+.session-row > .icon { transform: rotate(180deg); color: var(--ink-2); flex: none; }
+.session-meta { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+.no-still { display: block; background: var(--raised-2); }
+.preview-cover { display: grid; place-items: center; height: 220px; border-radius: 18px; background: radial-gradient(ellipse at 50% 85%, var(--raised-2), var(--raised) 70%); border: 1px solid var(--line); overflow: hidden; }
+.cover-still { height: 100%; width: auto; max-width: 100%; object-fit: contain; }
+.preview-blurb { font-size: 16px; margin: 12px 0 6px; }
+.preview-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.ex-row { gap: 12px; }
+.ex-row .thumb { width: 52px; height: 52px; }
+.ex-row .grow { display: grid; gap: 4px; justify-items: start; }
+.ex-rx { font-family: var(--num); font-weight: 700; font-size: 17px; white-space: nowrap; }
+.pad-top { margin-top: 14px; }
+.program-tile { display: flex !important; gap: 14px; align-items: center; }
+.tile-still { width: 76px; height: 76px; flex: none; border-radius: 14px; background: var(--raised-2); object-fit: contain; }
+.tile-text { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.tile-text .meta { margin: 0; }

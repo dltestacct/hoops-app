@@ -4,7 +4,11 @@
  */
 import { info, state } from '../app'
 import { DAY_NAMES, type Workout } from '../model'
-import { PROGRAMS, nextWorkout, planWeeks, programById, programProgress, schedule, sessionWorkout, type Program } from '../programs'
+import { PROGRAMS, SEASONS, TEST_ABOUT, doneSessions, nextWorkout, planWeeks, programById, programProgress, schedule, sessionSummary, type Program } from '../programs'
+import { estimateMinutes, gearList } from '../checkin'
+import { libraryExercise } from '../catalog'
+import { LEVEL_NAMES, levelOf } from '../library'
+import { formatTarget } from '../model'
 import { store } from '../store'
 import { confirmAction, h, header, icon, refill, toast } from '../ui'
 import { checkIn } from './checkin'
@@ -33,7 +37,7 @@ export function programCard() {
 }
 
 export function renderChoose(root: HTMLElement) {
-  const sections = ['Basketball', 'Home', 'General fitness'] as const
+  const sections = SEASONS
   refill(root,
     header('Choose a workout', { back: '#/today' }),
     programCard(),
@@ -41,9 +45,11 @@ export function renderChoose(root: HTMLElement) {
     h('p', { class: 'meta pad' }, 'Multi-week plans. Pick the length and your days; sets, reps and weights adjust as you go.'),
     ...sections.map((sec) => h('section', {},
       h('h3', { class: 'level-head' }, sec),
-      ...PROGRAMS.filter((p) => p.section === sec).map((p) => h('a', { class: 'card program-tile', href: `#/program/${p.id}` },
-        h('div', { class: 'row between' }, h('strong', {}, p.name), h('span', { class: 'meta' }, `${p.weeks.default} wk · ${p.days.length} days`)),
-        h('p', { class: 'meta' }, p.blurb))))),
+      ...PROGRAMS.filter((p) => p.season === sec).map((p) => h('a', { class: 'card program-tile', href: `#/program/${p.id}` },
+        still(p.days[0].cover, 'tile-still'),
+        h('span', { class: 'tile-text' },
+          h('span', { class: 'row between' }, h('strong', {}, p.name), h('span', { class: 'meta' }, `${p.weeks.default} wk · ${p.days.length} days`)),
+          h('span', { class: 'meta' }, p.blurb)))))),
     h('h2', { class: 'section' }, 'Your workouts'),
     h('ul', { class: 'list' }, ...state.workouts.map((w) => h('li', {}, h('button', { class: 'list-row', onclick: () => checkIn(w) },
       h('span', { class: 'grow' }, h('strong', {}, w.name), h('small', {}, `${w.blocks.flatMap((b) => b.items).length} exercises`)), icon('back'))))),
@@ -87,7 +93,6 @@ export function renderProgram(root: HTMLElement, id: string) {
           },
         }, LETTERS[d])
       }))
-    const sample = sessionWorkout({ ...program, days: slots.map((s) => program.days[s.template]) }, weeks, Math.min(plan.length, Math.max(2, Math.ceil(plan.length / 2))), 0, state.settings.defaultRest)
     refill(root,
       header(program.name, { back: '#/choose' }),
       h('p', { class: 'meta' }, program.blurb),
@@ -109,12 +114,7 @@ export function renderProgram(root: HTMLElement, id: string) {
           program.days[s.template].lower && gameDays.includes((s.day + 1) % 7) && h('small', { class: 'flag' }, 'Heavy legs the day before a game: try another day')))),
         liftDays.length !== program.days.length && h('p', { class: 'meta' }, `Written for ${program.days.length} days a week. With ${liftDays.length}, it rotates through the days.`),
       ),
-      h('section', { class: 'card' },
-        h('h2', { class: 'card-title' }, 'A session from the middle'),
-        h('p', { class: 'meta' }, sample.name),
-        h('ul', { class: 'sample' }, ...sample.blocks.flatMap((b) => b.items.map((it, k) => h('li', { class: k > 0 ? 'paired' : '' },
-          h('span', {}, `${k > 0 ? '+ ' : ''}${info(it.exercise).name}`), h('span', { class: 'meta' }, `${it.sets} x ${it.target}${it.unit === 'sec' ? 's' : it.unit === 'yd' ? ' yd' : ''}`))))),
-      ),
+      workoutsByWeek(program, weeks, liftDays, gameDays, current ? programProgress(current, state.sessions).week : 1),
       h('div', { class: 'sticky' },
         liftDays.length === 0 && h('p', { class: 'meta center' }, 'Pick at least one lift day to start.'),
         h('button', { class: 'btn primary huge wide', disabled: liftDays.length === 0, onclick: start }, current ? 'Save changes' : `Start ${program.name}`)),
@@ -141,3 +141,90 @@ export function renderProgram(root: HTMLElement, id: string) {
 
 /** Program sessions aren't saved workouts: the check-in gets them directly. */
 export type { Workout }
+
+/** Difficulty as one to three dots plus the word. */
+function difficulty(level: 1 | 2 | 3) {
+  return h('span', { class: `lvl lvl-${level}` }, LEVEL_NAMES[level])
+}
+
+/** A still of the exercise, made ahead of time (see tools/thumbs). */
+function still(exercise: string, cls = 'thumb') {
+  if (!libraryExercise(exercise)) return h('span', { class: `${cls} no-still`, 'aria-hidden': 'true' })
+  const img = h('img', { class: cls, src: `./thumbs/${exercise}.webp`, alt: '', loading: 'lazy', decoding: 'async' })
+  img.addEventListener('error', () => img.replaceWith(h('span', { class: `${cls} no-still`, 'aria-hidden': 'true' })))
+  return img
+}
+
+/**
+ * Every week of the program as a row you open, each listing its workouts with a picture, a line on what it is,
+ * difficulty, time and the day it falls on. The week you're on opens first. Tap a workout for its preview.
+ */
+function workoutsByWeek(p: Program, weeks: number, liftDays: number[], gameDays: number[], openWeek: number) {
+  const plan = planWeeks(p, weeks)
+  const perWeek = Math.max(1, liftDays.length || p.days.length)
+  const active = state.settings.program?.id === p.id ? state.settings.program : null
+  const done = active ? doneSessions(active, state.sessions) : new Set<string>()
+  return h('section', { class: 'card program-weeks' },
+    h('h2', { class: 'card-title' }, 'Workouts'),
+    h('p', { class: 'meta' }, `${plan.length} weeks, ${perWeek} a week. Tap a week to see its workouts.`),
+    ...plan.map((wk) => {
+      const sessions = Array.from({ length: perWeek }, (_, d) => ({ d, ...sessionSummary(p, weeks, wk.week, d, liftDays, gameDays, state.settings.defaultRest) }))
+      const about = wk.test ? TEST_ABOUT : p.phases.find((ph) => ph.name === wk.phase)?.about ?? ''
+      const weekDone = sessions.every((x) => done.has(`w${wk.week}d${x.d}`))
+      return h('details', { class: 'week', open: wk.week === openWeek },
+        h('summary', {},
+          h('span', { class: 'week-name' }, `Week ${wk.week}`, weekDone && h('span', { class: 'week-done' }, ' ✓')),
+          h('span', { class: 'week-about' }, `${wk.phase} · ${about}`)),
+        h('ul', { class: 'session-list' }, ...sessions.map((x) => h('li', {},
+          h('a', { class: 'session-row', href: `#/preview/${p.id}~${weeks}~${wk.week}~${x.d}~${liftDays.join('.')}~${gameDays.join('.')}` },
+            still(x.template.cover),
+            h('span', { class: 'grow' },
+              h('small', { class: 'session-day' }, x.weekday != null ? DAY_NAMES[x.weekday] : `Day ${x.d + 1}`, done.has(`w${wk.week}d${x.d}`) && ' · done ✓'),
+              h('strong', {}, x.template.name),
+              h('small', {}, x.template.blurb),
+              h('span', { class: 'session-meta' }, difficulty(x.level), h('span', { class: 'meta' }, `~${estimateMinutes(x.workout)} min`))),
+            icon('back'))))),
+      )
+    }),
+  )
+}
+
+/** One workout of a program: picture, what it is, difficulty, time, equipment and every exercise with its sets. */
+export function renderWorkoutPreview(root: HTMLElement, arg: string) {
+  const [id, weeksS, weekS, dayS, liftS = '', gameS = ''] = arg.split('~')
+  const p = programById(id)
+  if (!p) {
+    refill(root, header('Workout', { back: '#/choose' }), h('p', { class: 'card' }, 'Workout not found.'))
+    return
+  }
+  const nums = (x: string) => x.split('.').filter(Boolean).map(Number)
+  const weeks = Number(weeksS), week = Number(weekS), day = Number(dayS)
+  const x = sessionSummary(p, weeks, week, day, nums(liftS), nums(gameS), state.settings.defaultRest)
+  const plan = planWeeks(p, weeks)[week - 1]
+  const gear = gearList(x.workout).map((g) => g.label)
+  const items = x.workout.blocks.flatMap((b) => b.items)
+  const warmCount = x.template.warmup.length
+  refill(root,
+    header(x.template.name, { back: `#/program/${p.id}` }),
+    h('div', { class: 'preview-cover' }, still(x.template.cover, 'cover-still')),
+    h('p', { class: 'preview-blurb' }, x.template.blurb),
+    h('div', { class: 'preview-facts' },
+      difficulty(x.level),
+      h('span', { class: 'meta' }, `~${estimateMinutes(x.workout)} min`),
+      h('span', { class: 'meta' }, `${p.name} · Week ${week} · ${plan?.phase ?? ''}`)),
+    h('p', { class: 'meta' }, gear.length ? `Equipment: ${gear.join(', ')}` : 'No equipment needed'),
+    h('h2', { class: 'section' }, 'Warm-up'),
+    h('ul', { class: 'list ex-list' }, ...items.slice(0, warmCount).map(exRow)),
+    h('h2', { class: 'section' }, 'Workout'),
+    h('ul', { class: 'list ex-list' }, ...items.slice(warmCount).map(exRow)),
+    h('p', { class: 'meta pad-top' }, state.settings.program?.id === p.id
+      ? 'Sessions run in order from Home, with the check-in first.'
+      : `Start ${p.name} to do this workout in its place in the plan.`),
+  )
+  function exRow(it: (typeof items)[number]) {
+    return h('li', {}, h('div', { class: 'list-row ex-row' },
+      still(it.exercise),
+      h('span', { class: 'grow' }, h('strong', {}, info(it.exercise).name), levelOf(it.exercise) && difficulty(levelOf(it.exercise)!)),
+      h('span', { class: 'ex-rx' }, formatTarget(it))))
+  }
+}

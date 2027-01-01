@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Session } from '../src/model'
-import { PROGRAMS, nextSession, nextWorkout, planWeeks, programById, programProgress, schedule, sessionWorkout, type ActiveProgram } from '../src/programs'
+import { PROGRAMS, SEASONS, nextSession, nextWorkout, planWeeks, programById, programProgress, schedule, sessionSummary, sessionWorkout, type ActiveProgram } from '../src/programs'
 
 const hooper = programById('hooper-athlete')!
 
@@ -40,6 +40,26 @@ describe('sessions', () => {
     for (const p of PROGRAMS) for (let d = 0; d < p.days.length; d++) {
       expect(sessionWorkout(p, p.weeks.default, 2, d).blocks.length).toBeGreaterThan(3)
     }
+  })
+})
+
+describe('warm-ups and the workout list', () => {
+  it('puts every warm-up first with one easy set', () => {
+    const items = sessionWorkout(hooper, 12, 2, 0).blocks.map((b) => b.items[0])
+    expect(items.slice(0, 3).map((i) => i.exercise)).toEqual(['90-90-hip-switches', 'leg-swings-front-to-back', 'glute-bridge'])
+    expect(items.slice(0, 3).every((i) => i.sets === 1 && i.rest === 15)).toBe(true)
+    expect(items[3].exercise).toBe('box-jump')
+  })
+  it('summarizes a session with its day, picture and difficulty', () => {
+    const x = sessionSummary(hooper, 12, 2, 0, [1, 3, 5], [])
+    expect(x.weekday).toBe(1)
+    expect(x.template.cover).toBe('barbell-squat')
+    expect([2, 3]).toContain(x.level)
+    expect(sessionSummary(hooper, 12, 1, 0, [1, 3, 5], []).template.name).toBe('Test day')
+  })
+  it('groups the library by season', () => {
+    expect(PROGRAMS.every((p) => SEASONS.includes(p.season))).toBe(true)
+    expect(programById('in-season')!.season).toBe('In-season')
   })
 })
 

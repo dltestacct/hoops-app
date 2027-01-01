@@ -4,14 +4,21 @@
  * workout, so the check-in, equipment swaps and progression all work on it. Pure functions, no DOM.
  */
 import { libraryExercise } from './catalog'
-import { groupOf } from './library'
+import { groupOf, levelOf } from './library'
 import type { Block, Item, Session, Workout } from './model'
 import { prescribe, recommendedOrder, type Goal } from './prescribe'
 
 export interface DayTemplate {
   name: string
+  /** One line for the workout list: what the session is about. */
+  blurb: string
+  /** The exercise whose still is the workout's picture. */
+  cover: string
   /** Heavy lower-body days stay off the day before a game. */
   lower: boolean
+  /** Warm-up drills: one easy set each, always first. */
+  warmup: string[]
+  /** The working exercises, put in session order (jumps, main lifts, accessories, core). */
   exercises: string[]
 }
 export interface Phase {
@@ -19,11 +26,15 @@ export interface Phase {
   goal: Goal
   /** Share of the program, before the last (test) week. */
   share: number
+  /** One line on what this phase is like. */
+  about: string
 }
+export type Season = 'Off-season' | 'In-season' | 'Home' | 'General fitness'
+export const SEASONS: Season[] = ['Off-season', 'In-season', 'Home', 'General fitness']
 export interface Program {
   id: string
   name: string
-  section: 'Basketball' | 'Home' | 'General fitness'
+  season: Season
   blurb: string
   weeks: { min: number; max: number; default: number }
   days: DayTemplate[]
@@ -37,67 +48,87 @@ export interface Program {
 const WARM_LOWER = ['90-90-hip-switches', 'leg-swings-front-to-back', 'glute-bridge']
 const WARM_UPPER = ['arm-circles-front-back', 'open-book-rotation']
 const WARM_HINGE = ['hip-circles', 'spiderman-stretch']
+const WARM_FULL = ['90-90-hip-switches', 'arm-circles-front-back']
 
 const BASE_STRENGTH_POWER: Phase[] = [
-  { name: 'Base', goal: 'muscle', share: 0.36 },
-  { name: 'Strength', goal: 'strength', share: 0.36 },
-  { name: 'Power', goal: 'power', share: 0.28 },
+  { name: 'Base', goal: 'muscle', share: 0.36, about: 'Moderate weight, more reps' },
+  { name: 'Strength', goal: 'strength', share: 0.36, about: 'Heavier, fewer reps' },
+  { name: 'Power', goal: 'power', share: 0.28, about: 'Fast and explosive' },
 ]
+export const TEST_ABOUT = 'Lighter, then retest'
+
+const TEST_DAY = (extra: string[]): DayTemplate => ({
+  name: 'Test day', blurb: 'Measures where you are, so you can see what changes by the end.', cover: 'vertical-jump', lower: false,
+  warmup: ['jump-rope'], exercises: extra,
+})
 
 export const PROGRAMS: Program[] = [
   {
-    id: 'hooper-athlete', name: 'Hooper Athlete', section: 'Basketball', setup: 'gym',
+    id: 'hooper-athlete', name: 'Hooper Athlete', season: 'Off-season', setup: 'gym',
     blurb: 'Three lift days for jumping higher, moving faster and staying healthy. Base, then strength, then power.',
     weeks: { min: 3, max: 16, default: 12 },
     phases: BASE_STRENGTH_POWER,
-    benchmark: { name: 'Benchmark', lower: false, exercises: ['jump-rope', 'vertical-jump', 'broad-jump', 'push-up', 'front-plank-on-elbows'] },
+    benchmark: TEST_DAY(['vertical-jump', 'broad-jump', 'push-up', 'front-plank-on-elbows']),
     days: [
-      { name: 'Lower power', lower: true, exercises: [...WARM_LOWER, 'box-jump', 'broad-jump', 'barbell-squat', 'dumbbell-bulgarian-split-squat', 'eccentric-nordic-assisted', 'single-leg-standing-calf-raise', 'pallof-press'] },
-      { name: 'Upper strength', lower: false, exercises: [...WARM_UPPER, 'medicine-ball-throw', 'barbell-bench-press', 'pull-ups', 'single-arm-landmine-press', 'dumbbell-row-unilateral', 'cable-rope-face-pulls', 'dead-bug'] },
-      { name: 'Hinge and single leg', lower: true, exercises: [...WARM_HINGE, 'skater-bound', 'pogo-hops', 'trap-bar-deadlift', 'dumbbell-reverse-lunge', 'barbell-hip-thrust', 'copenhagen-plank', 'dumbbell-suitcase-carry'] },
+      { name: 'Lower power', blurb: 'Box and broad jumps, then heavy squats and single-leg work.', cover: 'barbell-squat', lower: true,
+        warmup: WARM_LOWER, exercises: ['box-jump', 'broad-jump', 'barbell-squat', 'dumbbell-bulgarian-split-squat', 'eccentric-nordic-assisted', 'single-leg-standing-calf-raise', 'pallof-press'] },
+      { name: 'Upper strength', blurb: 'Med ball throws, bench and pull-ups, then shoulders and core.', cover: 'barbell-bench-press', lower: false,
+        warmup: WARM_UPPER, exercises: ['medicine-ball-throw', 'barbell-bench-press', 'pull-ups', 'single-arm-landmine-press', 'dumbbell-row-unilateral', 'cable-rope-face-pulls', 'dead-bug'] },
+      { name: 'Hinge and single leg', blurb: 'Bounds and pogos, trap bar deadlift, hip thrusts and carries.', cover: 'trap-bar-deadlift', lower: true,
+        warmup: WARM_HINGE, exercises: ['skater-bound', 'pogo-hops', 'trap-bar-deadlift', 'dumbbell-reverse-lunge', 'barbell-hip-thrust', 'copenhagen-plank', 'dumbbell-suitcase-carry'] },
     ],
   },
   {
-    id: 'vertical-jump', name: 'Vertical Jump', section: 'Basketball', setup: 'gym',
+    id: 'vertical-jump', name: 'Vertical Jump', season: 'Off-season', setup: 'gym',
     blurb: 'Jumps, strength and springy ankles to add inches. Jumps come first while you are fresh.',
     weeks: { min: 3, max: 12, default: 8 },
     phases: BASE_STRENGTH_POWER,
-    benchmark: { name: 'Benchmark', lower: false, exercises: ['jump-rope', 'vertical-jump', 'broad-jump', 'single-leg-hop'] },
+    benchmark: TEST_DAY(['vertical-jump', 'broad-jump', 'single-leg-hop']),
     days: [
-      { name: 'Jump and squat', lower: true, exercises: [...WARM_LOWER, 'pogo-hops', 'box-jump', 'barbell-squat', 'single-leg-standing-calf-raise', 'tibialis-raise'] },
-      { name: 'Bound and hinge', lower: true, exercises: [...WARM_HINGE, 'bounds', 'single-leg-hop', 'barbell-romanian-deadlift', 'bulgarian-split-squat', 'dead-bug'] },
-      { name: 'Elastic and hips', lower: false, exercises: ['jump-rope', 'leg-swings-front-to-back', 'skater-bound', 'barbell-hip-thrust', 'nordic-hamstring-curl', 'pallof-press'] },
+      { name: 'Jump and squat', blurb: 'Pogos and box jumps, then squats and ankle strength.', cover: 'box-jump', lower: true,
+        warmup: WARM_LOWER, exercises: ['pogo-hops', 'box-jump', 'barbell-squat', 'single-leg-standing-calf-raise', 'tibialis-raise'] },
+      { name: 'Bound and hinge', blurb: 'Bounds and single-leg hops, then Romanian deadlifts and split squats.', cover: 'barbell-romanian-deadlift', lower: true,
+        warmup: WARM_HINGE, exercises: ['bounds', 'single-leg-hop', 'barbell-romanian-deadlift', 'bulgarian-split-squat', 'dead-bug'] },
+      { name: 'Elastic and hips', blurb: 'Jump rope and skater bounds, hip thrusts and Nordic curls.', cover: 'skater-bound', lower: false,
+        warmup: ['leg-swings-front-to-back'], exercises: ['jump-rope', 'skater-bound', 'barbell-hip-thrust', 'nordic-hamstring-curl', 'pallof-press'] },
     ],
   },
   {
-    id: 'in-season', name: 'In-season Maintenance', section: 'Basketball', setup: 'gym',
+    id: 'in-season', name: 'In-season Maintenance', season: 'In-season', setup: 'gym',
     blurb: 'Two short full-body days that keep your strength through the season without tired legs on game day.',
     weeks: { min: 3, max: 16, default: 8 },
-    phases: [{ name: 'Maintain', goal: 'strength', share: 1 }],
+    phases: [{ name: 'Maintain', goal: 'strength', share: 1, about: 'Keep strength, stay fresh' }],
     days: [
-      { name: 'Full body A', lower: true, exercises: ['90-90-hip-switches', 'arm-circles-front-back', 'box-jump', 'trap-bar-deadlift', 'dumbbell-bench-press', 'pull-ups', 'dead-bug'] },
-      { name: 'Full body B', lower: false, exercises: ['hip-circles', 'open-book-rotation', 'broad-jump', 'dumbbell-goblet-split-squat', 'single-arm-landmine-press', 'dumbbell-row-unilateral', 'pallof-press'] },
+      { name: 'Full body A', blurb: 'A few box jumps, trap bar deadlift, bench and pull-ups.', cover: 'trap-bar-deadlift', lower: true,
+        warmup: WARM_FULL, exercises: ['box-jump', 'trap-bar-deadlift', 'dumbbell-bench-press', 'pull-ups', 'dead-bug'] },
+      { name: 'Full body B', blurb: 'Broad jumps, split squats, landmine press and rows.', cover: 'dumbbell-goblet-split-squat', lower: false,
+        warmup: ['hip-circles', 'open-book-rotation'], exercises: ['broad-jump', 'dumbbell-goblet-split-squat', 'single-arm-landmine-press', 'dumbbell-row-unilateral', 'pallof-press'] },
     ],
   },
   {
-    id: 'home-calisthenics', name: 'Home Calisthenics', section: 'Home', setup: 'home',
+    id: 'home-calisthenics', name: 'Home Calisthenics', season: 'Home', setup: 'home',
     blurb: 'Bodyweight, bands and the ab wheel. No bar needed.',
     weeks: { min: 3, max: 12, default: 6 },
-    phases: [{ name: 'Build', goal: 'muscle', share: 0.6 }, { name: 'Push', goal: 'strength', share: 0.4 }],
+    phases: [{ name: 'Build', goal: 'muscle', share: 0.6, about: 'Learn the moves, more reps' }, { name: 'Push', goal: 'strength', share: 0.4, about: 'Harder versions, fewer reps' }],
     days: [
-      { name: 'Legs and core', lower: true, exercises: ['leg-swings-front-to-back', 'glute-bridge', 'pogo-hops', 'band-squat', 'bulgarian-split-squat', 'single-leg-glute-bridge', 'wall-sit', 'custom:ab-wheel-rollout'] },
-      { name: 'Push and pull', lower: false, exercises: ['arm-circles-front-back', 'open-book-rotation', 'push-up', 'band-row', 'band-overhead-press', 'diamond-push-ups', 'dead-bug'] },
-      { name: 'Athletic', lower: false, exercises: ['jump-rope', '90-90-hip-switches', 'skater-bound', 'bodyweight-reverse-lunge', 'band-romanian-deadlift', 'elbow-side-plank', 'custom:ab-wheel-rollout'] },
+      { name: 'Legs and core', blurb: 'Pogos, band squats and split squats, wall sit and the ab wheel.', cover: 'band-squat', lower: true,
+        warmup: ['leg-swings-front-to-back', 'glute-bridge'], exercises: ['pogo-hops', 'band-squat', 'bulgarian-split-squat', 'single-leg-glute-bridge', 'wall-sit', 'custom:ab-wheel-rollout'] },
+      { name: 'Push and pull', blurb: 'Push-ups, band rows and overhead press, then core.', cover: 'push-up', lower: false,
+        warmup: WARM_UPPER, exercises: ['push-up', 'band-row', 'band-overhead-press', 'diamond-push-ups', 'dead-bug'] },
+      { name: 'Athletic', blurb: 'Jump rope, skater bounds, lunges and side planks.', cover: 'skater-bound', lower: false,
+        warmup: ['90-90-hip-switches'], exercises: ['jump-rope', 'skater-bound', 'bodyweight-reverse-lunge', 'band-romanian-deadlift', 'elbow-side-plank', 'custom:ab-wheel-rollout'] },
     ],
   },
   {
-    id: 'general-60', name: 'General Fitness 60+', section: 'General fitness', setup: 'home',
+    id: 'general-60', name: 'General Fitness 60+', season: 'General fitness', setup: 'home',
     blurb: 'Strength, balance and easy cardio for staying strong and steady. Gentle and simple.',
     weeks: { min: 3, max: 16, default: 8 },
-    phases: [{ name: 'Get going', goal: 'general', share: 0.5 }, { name: 'Build', goal: 'general', share: 0.5 }],
+    phases: [{ name: 'Get going', goal: 'general', share: 0.5, about: 'Easy start, learn the moves' }, { name: 'Build', goal: 'general', share: 0.5, about: 'A little more each week' }],
     days: [
-      { name: 'Legs and balance', lower: true, exercises: ['seated-ankle-circles', 'bodyweight-box-squat', 'bodyweight-step-up', 'glute-bridge', 'single-leg-balance', 'bird-dog'] },
-      { name: 'Upper and core', lower: false, exercises: ['arm-circles-front-back', 'incline-push-up', 'band-row', 'band-overhead-press', 'dead-bug', 'wall-sit'] },
+      { name: 'Legs and balance', blurb: 'Box squats, step-ups, bridges and balance.', cover: 'bodyweight-box-squat', lower: true,
+        warmup: ['seated-ankle-circles'], exercises: ['bodyweight-box-squat', 'bodyweight-step-up', 'glute-bridge', 'single-leg-balance', 'bird-dog'] },
+      { name: 'Upper and core', blurb: 'Incline push-ups, band rows and presses, gentle core.', cover: 'incline-push-up', lower: false,
+        warmup: ['arm-circles-front-back'], exercises: ['incline-push-up', 'band-row', 'band-overhead-press', 'dead-bug', 'wall-sit'] },
     ],
   },
 ]
@@ -149,25 +180,45 @@ function setsFor(base: number, plan: WeekPlan, role: string) {
   return plan.ramp >= 3 ? base + 1 : base
 }
 
-/** One session of a program as a workout, with sets and reps for that week's phase. */
+/** One session of a program as a workout, with sets and reps for that week's phase. Warm-ups always come first. */
 export function sessionWorkout(p: Program, weeks: number, week: number, day: number, defaultRest = 90): Workout {
   const plan = planWeeks(p, weeks)
   const wk = plan[Math.max(0, Math.min(plan.length - 1, week - 1))]
   const isBench = !!p.benchmark && ((week === 1 && day === 0) || (wk.test && day === 0))
   const template = isBench ? p.benchmark! : p.days[day % p.days.length]
-  const ordered = recommendedOrder(template.exercises.filter((id) => libraryExercise(id) || id.startsWith('custom:')))
-  const blocks: Block[] = ordered.map((exercise, i) => {
+  const known = (id: string) => !!libraryExercise(id) || id.startsWith('custom:')
+  const warm = template.warmup.filter(known).map((exercise): Omit<Item, 'id'> => {
     const rx = prescribe(exercise, wk.goal, defaultRest)
-    const role = groupOf(exercise) === 'mobility' ? 'warmup' : 'work'
-    const item: Item = { ...rx, id: `${p.id}-w${week}d${day}-${i}`, sets: isBench ? Math.min(rx.sets, 3) : setsFor(rx.sets, wk, role) }
+    return { ...rx, sets: 1, target: rx.unit === 'sec' ? '30' : rx.unit === 'yd' ? '20' : '8', rest: 15 }
+  })
+  const work = recommendedOrder(template.exercises.filter(known)).map((exercise): Omit<Item, 'id'> => {
+    const rx = prescribe(exercise, wk.goal, defaultRest)
+    return { ...rx, sets: isBench ? Math.min(rx.sets, 3) : setsFor(rx.sets, wk, groupOf(exercise) === 'mobility' ? 'warmup' : 'work') }
+  })
+  const blocks: Block[] = [...warm, ...work].map((rx, i) => {
+    const item: Item = { ...rx, id: `${p.id}-w${week}d${day}-${i}` }
     return { id: `${item.id}-b`, items: [item] }
   })
   return {
     id: `prog:${p.id}:w${week}d${day}`,
-    name: `${p.name} · Week ${week} · ${isBench ? 'Test day' : template.name}`,
+    name: `${p.name} · Week ${week} · ${template.name}`,
     days: [], blocks, updatedAt: 0,
     note: isBench ? 'Test day: measures where you are. Log your vertical jump on Home, and go all out on each test.' : `${wk.phase} phase${wk.test ? ': lighter week, then retest' : ''}`,
   }
+}
+
+/** What a session is, for the workout list: its template, picture, one-line description, difficulty and the workout. */
+export function sessionSummary(p: Program, weeks: number, week: number, day: number, liftDays: number[], gameDays: number[], defaultRest = 90) {
+  const slots = schedule(p, liftDays.length ? liftDays : p.days.map((_, i) => i + 1), gameDays)
+  const ordered = { ...p, days: slots.map((s) => p.days[s.template]) }
+  const workout = sessionWorkout(ordered, weeks, week, day, defaultRest)
+  const plan = planWeeks(p, weeks)[week - 1]
+  const isBench = !!p.benchmark && ((week === 1 && day === 0) || (plan?.test && day === 0))
+  const template = isBench ? p.benchmark! : ordered.days[day % ordered.days.length]
+  const work = workout.blocks.slice(template.warmup.length).flatMap((b) => b.items)
+  const levels = work.map((i) => levelOf(i.exercise) ?? 2)
+  const level = Math.max(1, Math.min(3, Math.round(levels.reduce((a, b) => a + b, 0) / Math.max(1, levels.length)))) as 1 | 2 | 3
+  return { workout, template, level, weekday: slots[day % slots.length]?.day }
 }
 
 /** Your program: which one, how long, which days you lift and play, and when it started. */
