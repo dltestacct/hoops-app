@@ -6,3 +6,8 @@ __pycache__/
 
 # Review screenshots
 *-strip.png
+
+# Local Claude Code and Impeccable settings
+.claude/settings.local.json
+.impeccable/config.local.json
+.impeccable/hook.cache.json
