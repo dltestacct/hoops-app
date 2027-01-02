@@ -2,6 +2,7 @@ import { go, info, onLeave, state } from '../app'
 import { mountDemo, type Demo } from '../demo'
 import { buildSteps, formatClock, formatDuration, formatTarget, lastSets, targetNumber, type Metric, type Session, type SetLog, type Step, type Workout } from '../model'
 import { project, projectionLabel } from '../progress'
+import { latestBodyweight } from '../benchmarks'
 import { store } from '../store'
 import { confirmAction, h, icon, numberInput, readNumber, sheet, toast, fill, refill } from '../ui'
 import { libraryExercise } from '../catalog'
@@ -159,7 +160,7 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
 
   /** Today's target from past sessions: the weight and reps to aim for on every set. */
   const projectionFor = (step: Step) =>
-    project(step.item, state.sessions.filter((s) => s.id !== live.id), { units: state.settings.units, inSeason: state.settings.inSeason })
+    project(step.item, state.sessions.filter((s) => s.id !== live.id), { units: state.settings.units, inSeason: state.settings.inSeason, bodyweight: latestBodyweight(state.settings.metrics) })
 
   function prefillWeight(step: Step): string {
     // A set already logged today wins: you may have changed the weight.
@@ -391,4 +392,27 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
     h('div', { class: 'play-body' }, demoHost, panel),
   )
   showStep()
+}
+
+/** Sets left in a session: planned sets not logged yet. */
+export function setsLeft(s: Session): { left: number; total: number } {
+  const plan = s.plan ?? state.workouts.find((w) => w.id === s.workout)
+  if (!plan) return { left: 0, total: 0 }
+  const steps = buildSteps(plan)
+  const left = steps.filter((st) => !s.sets.some((l) => l.item === st.item.id && l.set === st.set)).length
+  return { left, total: steps.length }
+}
+
+/** Reopens a finished session where you left off. Only one workout is open at a time. */
+export async function continueSession(s: Session) {
+  const open = state.sessions.find((x) => x.endedAt == null && x.id !== s.id)
+  if (open) {
+    toast(`Finish "${open.workoutName}" first`)
+    go(`#/play/${open.id}`)
+    return
+  }
+  s.endedAt = null
+  await store.saveSession(s)
+  await store.setActiveSession(s.id)
+  go(`#/play/${s.id}`)
 }

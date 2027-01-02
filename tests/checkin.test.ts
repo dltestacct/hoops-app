@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { classifyTap, drillsFor, loads, spotLabel, type Spot } from '../src/body'
 import { libraryExercise } from '../src/catalog'
-import { bestSwap, buildPlan, estimateMinutes, gearList, gentlerOptions, needsOf, upsertSpot, type CheckIn } from '../src/checkin'
+import { bestSwap, buildPlan, estimateMinutes, gearList, gentlerOptions, needsOf, spotStress, upsertSpot, type CheckIn } from '../src/checkin'
 import { groupOf } from '../src/library'
 import { ALL_GEAR } from '../src/model'
 import { seedWorkouts } from '../src/seed'
@@ -151,7 +151,10 @@ describe('gentler options for a sore spot', () => {
   it('a jump on a sore foot offers hip power without the landing', () => {
     const options = gentlerOptions('vertical-jump', ball)
     expect(options.length).toBeGreaterThanOrEqual(3)
-    expect(options[0]).toBe('medicine-ball-throw')
+    expect(options).toContain('medicine-ball-throw')
+    // Sorted from least to most stress on the sore spot.
+    const stress = options.map((id) => spotStress(id, ball))
+    expect([...stress].sort((a, b) => a - b)).toEqual(stress)
     for (const id of options) expect(loads(ball[0], libraryExercise(id)!)).toBe(false)
   })
   it('skips options that need gear you said is not here', () => {

@@ -170,3 +170,56 @@ export function fill(parent: Element, ...kids: Kid[]) {
 export function refill(parent: Element, ...kids: Kid[]) {
   parent.replaceChildren(...kids.filter((k): k is Node | string => k != null && k !== false))
 }
+
+export interface SwipeAction { label: string; icon: string; kind?: 'danger' | 'edit'; run: () => void }
+
+let openSwipe: HTMLElement | null = null
+
+/**
+ * A list row you swipe left to reveal actions (like Mail): Edit, Delete. The actions are real buttons, so they also
+ * work from the keyboard or a screen reader: focusing one slides the row open.
+ */
+export function swipeRow(content: HTMLElement, actions: SwipeAction[]) {
+  const width = actions.length * 76
+  const tray = h('div', { class: 'swipe-actions' }, ...actions.map((a) =>
+    h('button', { class: `swipe-btn ${a.kind ?? ''}`, 'aria-label': a.label, onclick: (e: Event) => { e.stopPropagation(); close(); a.run() } }, icon(a.icon), h('span', {}, a.label.split(' ')[0]))))
+  const face = h('div', { class: 'swipe-face' }, content)
+  const row = h('div', { class: 'swipe-row' }, tray, face)
+  let startX = 0, startY = 0, dx = 0, dragging = false, decided = false, base = 0
+  const set = (x: number, animate: boolean) => {
+    face.style.transition = animate ? 'transform .2s ease' : 'none'
+    face.style.transform = x ? `translateX(${x}px)` : ''
+  }
+  const open = () => { if (openSwipe && openSwipe !== row) openSwipe.dispatchEvent(new Event('swipe-close')); openSwipe = row; base = -width; set(-width, true); row.classList.add('open') }
+  const close = () => { base = 0; set(0, true); row.classList.remove('open'); if (openSwipe === row) openSwipe = null }
+  row.addEventListener('swipe-close', close)
+  // Links and images would start a native drag with a mouse; the swipe handles it instead.
+  face.addEventListener('dragstart', (e) => e.preventDefault())
+  face.addEventListener('pointerdown', (e) => { startX = e.clientX; startY = e.clientY; dx = 0; dragging = true; decided = false })
+  face.addEventListener('pointermove', (e) => {
+    if (!dragging) return
+    const mx = e.clientX - startX, my = e.clientY - startY
+    if (!decided) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return
+      decided = true
+      if (Math.abs(my) > Math.abs(mx)) { dragging = false; return }
+      face.setPointerCapture(e.pointerId)
+    }
+    dx = mx
+    set(Math.min(0, Math.max(-width - 24, base + dx)), false)
+  })
+  const end = () => {
+    if (!dragging) return
+    dragging = false
+    if (!decided) return
+    if (base + dx < -width / 2) open(); else close()
+  }
+  face.addEventListener('pointerup', end)
+  face.addEventListener('pointercancel', end)
+  // A swipe shouldn't also count as a tap on the row's link.
+  face.addEventListener('click', (e) => {
+    if (decided || row.classList.contains('open')) { e.preventDefault(); e.stopPropagation(); if (!decided) close(); decided = false }
+  }, true)
+  tray.addEventListener('focusin', open)
+  return row
+}

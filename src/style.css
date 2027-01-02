@@ -685,3 +685,14 @@ textarea.autogrow { resize: none; overflow: hidden; min-height: 64px; }
 .proj-grid > .card { margin: 0; }
 @media (min-width: 900px) { .proj-grid { grid-template-columns: 1fr 1fr; align-items: start; } }
 .recall { display: grid; gap: 8px; margin-bottom: 12px; } .recall p { margin: 0; }
+
+/* Swipe-to-reveal rows. */
+.swipe-row { position: relative; overflow: hidden; border-radius: var(--radius); }
+.swipe-face { position: relative; z-index: 1; background: var(--ground); touch-action: pan-y; }
+.swipe-actions { position: absolute; inset: 0 0 0 auto; display: flex; }
+.swipe-btn { width: 76px; border: 0; display: grid; place-content: center; justify-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #fff; background: var(--raised-2); cursor: pointer; }
+.swipe-btn .icon { width: 20px; height: 20px; }
+.swipe-btn.edit { background: var(--info); color: #0d1622; }
+.swipe-btn.danger { background: var(--danger); }
+.swipe-hint { font-size: 12px; color: var(--ink-2); margin: -4px 0 8px; }
+.swipe-face { -webkit-user-select: none; user-select: none; } .swipe-face a, .swipe-face img { -webkit-user-drag: none; }

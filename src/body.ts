@@ -146,3 +146,30 @@ export function loads(
   if (exercise.mistakes.some(([, region]) => r.joints.includes(region))) return true
   return Boolean(r.impact && IMPACT.test(exercise.name))
 }
+
+const OFF_FEET = /bridge|thrust|lying|laying|seated|supine|prone|kneeling|hanging|bench press|floor press|pullover|crunch|dead bug|bird dog/i
+const LEG_MUSCLES = ['Quads', 'Glutes', 'Hamstrings', 'Calves']
+
+/**
+ * How much an exercise stresses a body part, 0 (none) to 1 (a lot): how hard it works the muscles there, form
+ * mistakes at that joint, impact (jumps, sprints), and for legs and feet, whether you're standing on them.
+ */
+export function stressOn(
+  spot: Pick<Spot, 'region'>,
+  exercise: { name: string; muscles: [string, number][]; mistakes: [string, string, string][] },
+): number {
+  const r = REGIONS[spot.region]
+  if (!r) return 0
+  const share = (names: string[]) => Math.max(0, ...exercise.muscles.filter(([m]) => names.includes(m)).map(([, w]) => w))
+  let score = 0.6 * share(r.muscles)
+  if (exercise.mistakes.some(([, region]) => r.joints.includes(region))) score += 0.25
+  if (r.impact) {
+    if (IMPACT.test(exercise.name)) score += 0.45
+    if (!OFF_FEET.test(exercise.name)) score += 0.15
+    score += 0.1 * share(LEG_MUSCLES)
+  }
+  return Math.min(1, score)
+}
+
+export type StressLevel = 'Very low' | 'Low' | 'Moderate' | 'High'
+export const stressLevel = (score: number): StressLevel => (score < 0.15 ? 'Very low' : score < 0.3 ? 'Low' : score < 0.5 ? 'Moderate' : 'High')

@@ -1,7 +1,8 @@
 import { go, info, state } from '../app'
-import { formatDuration, progressByExercise, type Progress } from '../model'
+import { formatDuration, progressByExercise, type Progress, type Session } from '../model'
 import { store } from '../store'
-import { confirmAction, dateLabel, h, header, fill } from '../ui'
+import { confirmAction, dateLabel, h, header, fill, icon, swipeRow, toast, type SwipeAction } from '../ui'
+import { continueSession, setsLeft } from './play'
 
 /** A small line of the heaviest set per session. Drawn as SVG; colours come from CSS. */
 function sparkline(p: Progress) {
@@ -28,6 +29,8 @@ function sparkline(p: Progress) {
 
 export function renderHistory(root: HTMLElement) {
   const done = [...state.sessions].filter((s) => s.endedAt).sort((a, b) => b.startedAt - a.startedAt)
+  // An open workout (started by accident, say) shows first, so it can be resumed or deleted too.
+  const all = [...state.sessions.filter((s) => !s.endedAt), ...done]
   const progress = progressByExercise(done)
   const unit = state.settings.units
   fill(root, 
@@ -40,12 +43,33 @@ export function renderHistory(root: HTMLElement) {
         h('span', { class: 'grow' }, h('strong', {}, info(p.exercise).name), h('small', {}, `Best ${p.best} ${unit}, last ${p.points.at(-1)!.weight} ${unit}`)),
         sparkline(p),
       )))),
-    done.length > 0 && h('h2', { class: 'section' }, 'Sessions'),
-    done.length > 0 && h('ul', { class: 'list' }, ...done.map((s) =>
-      h('li', {}, h('a', { class: 'list-row', href: `#/session/${s.id}` },
-        h('span', { class: 'grow' }, h('strong', {}, s.workoutName), h('small', {}, `${dateLabel(s.startedAt)}, ${s.sets.length} sets, ${formatDuration(s.endedAt! - s.startedAt)}`)),
-      )))),
+    all.length > 0 && h('h2', { class: 'section' }, 'Sessions'),
+    all.length > 0 && h('p', { class: 'swipe-hint pad' }, 'Swipe a session left to continue or delete it.'),
+    all.length > 0 && h('ul', { class: 'list swipe-list' }, ...all.map((s) => {
+      const { left } = setsLeft(s)
+      const when = s.endedAt ? formatDuration(s.endedAt - s.startedAt) : 'in progress'
+      const link = h('a', { class: 'list-row', href: s.endedAt ? `#/session/${s.id}` : `#/play/${s.id}` },
+        h('span', { class: 'grow' }, h('strong', {}, s.workoutName), h('small', {}, `${dateLabel(s.startedAt)}, ${s.sets.length} sets, ${when}${left && s.endedAt ? `, ${left} left` : ''}`)))
+      const actions: SwipeAction[] = []
+      if (!s.endedAt || left > 0) actions.push({ label: s.endedAt ? `Continue ${s.workoutName}` : `Resume ${s.workoutName}`, icon: 'play', kind: 'edit', run: () => void continueSession(s) })
+      actions.push({ label: `Delete ${s.workoutName} from ${dateLabel(s.startedAt)}`, icon: 'trash', kind: 'danger', run: () => void removeSession(s, () => renderHistory(root)) })
+      return h('li', {}, swipeRow(link, actions))
+    })),
   )
+}
+
+/** Deletes a session right away, with Undo in the toast. */
+export async function removeSession(s: Session, repaint: () => void) {
+  await store.deleteSession(s.id)
+  state.sessions = state.sessions.filter((x) => x.id !== s.id)
+  if (!s.endedAt) await store.setActiveSession(null)
+  repaint()
+  toast(`Deleted ${s.workoutName}`, { label: 'Undo', run: async () => {
+    await store.saveSession(s)
+    state.sessions.push(s)
+    if (!s.endedAt) await store.setActiveSession(s.id)
+    repaint()
+  } })
 }
 
 export function renderSession(root: HTMLElement, id: string) {
@@ -62,6 +86,12 @@ export function renderSession(root: HTMLElement, id: string) {
   fill(root, 
     header(s.workoutName, { back: '#/history' }),
     h('p', { class: 'meta pad' }, `${dateLabel(s.startedAt)}, ${s.endedAt ? formatDuration(s.endedAt - s.startedAt) : 'in progress'}, ${s.sets.length} sets`),
+    (() => {
+      const { left, total } = setsLeft(s)
+      return s.endedAt != null && left > 0 && h('div', { class: 'card continue-card' },
+        h('p', {}, h('strong', {}, `${total - left} of ${total} sets done`), h('span', { class: 'meta' }, ` · ${left} left`)),
+        h('button', { class: 'btn primary', onclick: () => void continueSession(s) }, icon('play'), 'Continue workout'))
+    })(),
     ...[...byExercise].map(([exercise, sets]) => h('article', { class: 'card' },
       h('h3', {}, info(exercise).name),
       h('ol', { class: 'sets' }, ...sets.map((x) => h('li', {},

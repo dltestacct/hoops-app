@@ -4,14 +4,15 @@
  */
 import { info, state } from '../app'
 import { DAY_NAMES, type Workout } from '../model'
-import { PROGRAMS, SEASONS, TEST_ABOUT, doneSessions, nextWorkout, planWeeks, programById, programProgress, schedule, sessionSummary, type Program } from '../programs'
+import { PROGRAMS, SEASONS, TEST_ABOUT, doneSessions, isCooldown, nextWorkout, planWeeks, programById, programProgress, schedule, sessionSummary, type Program } from '../programs'
 import { estimateMinutes, gearList } from '../checkin'
 import { libraryExercise } from '../catalog'
 import { LEVEL_NAMES, levelOf } from '../library'
 import { formatTarget } from '../model'
 import { workoutList } from './workouts'
 import { store } from '../store'
-import { confirmAction, h, header, icon, refill, toast } from '../ui'
+import { confirmAction, dateLabel, h, header, icon, refill, toast } from '../ui'
+import { continueSession, setsLeft } from './play'
 import { checkIn } from './checkin'
 
 const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -216,7 +217,21 @@ export function renderWorkoutPreview(root: HTMLElement, arg: string) {
     h('h2', { class: 'section' }, 'Warm-up'),
     h('ul', { class: 'list ex-list' }, ...items.slice(0, warmCount).map(exRow)),
     h('h2', { class: 'section' }, 'Workout'),
-    h('ul', { class: 'list ex-list' }, ...items.slice(warmCount).map(exRow)),
+    h('ul', { class: 'list ex-list' }, ...items.slice(warmCount).filter((i) => !isCooldown(i)).map(exRow)),
+    items.some(isCooldown) && h('h2', { class: 'section' }, 'Cool-down'),
+    items.some(isCooldown) && h('p', { class: 'meta pad' }, 'Easy 30-second holds for what this workout hit hardest.'),
+    items.some(isCooldown) && h('ul', { class: 'list ex-list' }, ...items.filter(isCooldown).map(exRow)),
+    (() => {
+      const a = state.settings.program
+      const past = a?.id === p.id ? state.sessions.filter((x) => x.workout === `prog:${p.id}:w${week}d${day}` && x.startedAt >= a.startedAt).sort((m, n) => n.startedAt - m.startedAt)[0] : undefined
+      if (!past) return null
+      const { left, total } = setsLeft(past)
+      return h('div', { class: 'card continue-card' },
+        h('p', {}, h('strong', {}, past.endedAt == null ? 'In progress' : left ? `${total - left} of ${total} sets done` : 'Done ✓'), h('span', { class: 'meta' }, ` · ${dateLabel(past.startedAt)}`)),
+        h('div', { class: 'row' },
+          (past.endedAt == null || left > 0) && h('button', { class: 'btn primary', onclick: () => void continueSession(past) }, icon('play'), past.endedAt == null ? 'Resume' : 'Continue workout'),
+          h('a', { class: 'btn ghost', href: `#/session/${past.id}` }, 'See what you logged')))
+    })(),
     h('p', { class: 'meta pad-top' }, state.settings.program?.id === p.id
       ? 'Sessions run in order from Home, with the check-in first.'
       : `Start ${p.name} to do this workout in its place in the plan.`),

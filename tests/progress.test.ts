@@ -66,3 +66,22 @@ describe('projecting the next session', () => {
     expect(p.text).toMatch(/before you fail/)
   })
 })
+
+describe('first time with a known body weight', () => {
+  const item = (exercise: string) => ({ exercise, sets: 3, target: '5', unit: 'reps' as const })
+  it('suggests a cautious start from body weight, rounded to real plates', () => {
+    const p = project(item('barbell-squat'), [], { units: 'lb', inSeason: false, bodyweight: 190 })
+    expect(p.reason).toBe('first')
+    expect(p.weight).toBe(95)
+    expect(p.text).toMatch(/body weight/)
+  })
+  it('never below an empty bar, and dumbbells go per hand', () => {
+    expect(project(item('barbell-overhead-press'), [], { units: 'lb', inSeason: false, bodyweight: 120 }).weight).toBe(45)
+    expect(project(item('dumbbell-bench-press'), [], { units: 'lb', inSeason: false, bodyweight: 190 }).weight).toBe(30)
+    expect(project(item('barbell-squat'), [], { units: 'kg', inSeason: false, bodyweight: 86 }).weight).toBe(42.5)
+  })
+  it('without a body weight, or for lifts it does not know, it keeps the usual first-time cue', () => {
+    expect(project(item('barbell-squat'), [], { units: 'lb', inSeason: false }).weight).toBeNull()
+    expect(project(item('cable-rope-face-pulls'), [], { units: 'lb', inSeason: false, bodyweight: 190 }).weight).toBeNull()
+  })
+})

@@ -1,3 +1,4 @@
+import { latestBodyweight } from '../benchmarks'
 import { reload, state } from '../app'
 import { parseBackup, type Settings } from '../model'
 import { store } from '../store'
@@ -37,6 +38,15 @@ export function renderSettings(root: HTMLElement) {
   reach.addEventListener('change', () => {
     const v = Number(reach.value.trim().replace(',', '.'))
     void save({ reach: v > 48 && v < 130 ? v : null })
+  })
+
+  const current = latestBodyweight(s.metrics)
+  const weight = h('input', { value: current != null ? String(current) : '', placeholder: s.units === 'lb' ? '190' : '86', 'aria-label': `Body weight in ${s.units}`, class: 'small', inputmode: 'decimal', autocomplete: 'off' })
+  weight.addEventListener('change', () => {
+    const v = readNumber(weight)
+    if (v == null || v < 60 || v > 500) return toast(`Enter your weight in ${s.units}, for example ${s.units === 'lb' ? 190 : 86}.`)
+    // Logged as a weigh-in, so Benchmarks, Progress and first-time weights all use the same number.
+    void save({ metrics: [...state.settings.metrics, { kind: 'bodyweight', value: v, at: Date.now() }] }).then(() => toast('Weight saved'))
   })
 
   const download = async () => {
@@ -94,6 +104,8 @@ export function renderSettings(root: HTMLElement) {
       h('label', { class: 'setting' }, h('span', {}, 'Rest for new exercises (seconds)'), rest),
       s.plays && segmented('Basketball season', s.inSeason ? 'in' : 'off', [['in', 'In season'], ['off', 'Off season']], (v) => void save({ inSeason: v === 'in' })),
       s.plays && h('p', { class: 'meta' }, 'In season, lower-body lifts go up 5 lb at a time instead of 10, and targets stop a rep or two short of failure.'),
+      h('label', { class: 'setting' }, h('span', {}, `Body weight (${s.units})`), weight),
+      h('p', { class: 'meta' }, 'Used for strength for your size, your progress trend, and a cautious starting weight the first time you do a main lift.'),
       h('label', { class: 'setting' }, h('span', {}, 'Height'), height),
       s.plays && h('label', { class: 'setting' }, h('span', {}, 'Standing reach, inches (flat-footed, one arm up; for the rim milestones)'), reach),
     ),

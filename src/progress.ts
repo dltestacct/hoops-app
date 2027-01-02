@@ -26,6 +26,28 @@ export interface Projection {
 export interface ProgressOptions {
   units: 'lb' | 'kg'
   inSeason: boolean
+  /** Latest body weight, in the same units. Used only for a first-time starting weight. */
+  bodyweight?: number | null
+}
+
+/**
+ * A cautious first weight as a share of body weight, for 5-8 reps with a couple left in the tank. Dumbbells are per
+ * hand. Deliberately light: the progression takes over from the first logged session.
+ */
+const STARTER: Record<string, number> = {
+  'barbell-squat': 0.5, 'front-squat': 0.4, 'trap-bar-deadlift': 0.6, 'barbell-deadlift': 0.6, 'barbell-romanian-deadlift': 0.4,
+  'barbell-bench-press': 0.4, 'barbell-overhead-press': 0.25, 'barbell-bent-over-row': 0.35, 'barbell-hip-thrust': 0.5,
+  'dumbbell-bench-press': 0.15, 'dumbbell-incline-bench-press': 0.12, 'dumbbell-goblet-squat': 0.15, 'dumbbell-bulgarian-split-squat': 0.08,
+  'dumbbell-row-unilateral': 0.15, 'dumbbell-single-arm-row': 0.15, 'dumbbell-romanian-deadlift': 0.15, 'dumbbell-stiff-leg-deadlift': 0.15,
+  'standing-dumbbell-overhead-press': 0.08, 'dumbbell-walking-lunges': 0.08, 'kettlebell-swing': 0.15,
+}
+
+function starterWeight(exercise: string, bodyweight: number, units: 'lb' | 'kg'): number | null {
+  const share = STARTER[exercise]
+  if (!share) return null
+  const step = units === 'lb' ? 5 : 2.5
+  const min = exercise.startsWith('barbell') || exercise.includes('bar-') ? (units === 'lb' ? 45 : 20) : step
+  return Math.max(min, Math.round((bodyweight * share) / step) * step)
 }
 
 const BIG = ['barbell', 'trap-bar', 'smith', 'rack', 'leg-press', 'hack-squat', 'lower-body-machine', 'sled', 'landmine']
@@ -76,6 +98,8 @@ export function project(item: Pick<Item, 'exercise' | 'sets' | 'target' | 'unit'
   const u = o.units
   const tank = o.inSeason && isLower(item.exercise) ? ' In season: stop each set a rep or two before you fail.' : ''
   if (!past.length) {
+    const start = o.bodyweight ? starterWeight(item.exercise, o.bodyweight, u) : null
+    if (start) return { weight: start, amount: lo, reason: 'first', text: `First time: start around ${start} ${u} (from your body weight). Go lighter if you couldn't do 2 more reps.${tank}` }
     return { weight: null, amount: lo, reason: 'first', text: 'First time: pick a weight you could do 2 more reps with.' }
   }
   const [last, before] = past

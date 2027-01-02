@@ -3,8 +3,8 @@
  * what gear you can't get to (with swaps), then today's adjusted workout. Nothing here is saved until Start.
  */
 import { go, info, onLeave, state } from '../app'
-import { FOOT_ZONES, REGIONS, classifyTap, spotLabel, type FootZone, type Side, type Spot } from '../body'
-import { SESSION_MINUTES, buildPlan, estimateMinutes, gearList, gentlerOptions, needsOf, swapsOf, upsertSpot, type CheckIn, type Plan } from '../checkin'
+import { FOOT_ZONES, REGIONS, classifyTap, spotLabel, stressLevel, type FootZone, type Side, type Spot } from '../body'
+import { SESSION_MINUTES, buildPlan, estimateMinutes, gearList, gentlerOptions, needsOf, spotStress, swapsOf, upsertSpot, type CheckIn, type Plan } from '../checkin'
 import { nextWorkout } from '../programs'
 import { mountBody, type BodyPicker } from '../demo'
 import { formatTarget, uid, type Session, type Workout } from '../model'
@@ -342,12 +342,13 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
     const have = gearList(workout).map((g) => g.id).filter((g) => !answers.unavailable.includes(g))
     const options = gentlerOptions(original.exercise, answers.spots, answers.unavailable, have)
     const where = answers.spots.filter((x) => x.severity !== 'stiff').map((x) => spotLabel(x).toLowerCase()).join(' or ')
+    const level = (id: string) => stressLevel(spotStress(id, answers.spots)).toLowerCase()
     const choice = await sheet(`Instead of ${info(original.exercise).name}`, [
-      h('p', { class: 'meta' }, options.length ? `These don't load your ${where}.` : `Nothing close enough spares your ${where}. Skip it, or keep it and go light.`),
+      h('p', { class: 'meta' }, options.length ? `Least stress on your ${where} first.` : `Nothing close enough spares your ${where}. Skip it, or keep it and go light.`),
     ], [
-      ...options.map((id) => ({ label: info(id).name, value: id, kind: answers.picks?.[itemId] === id ? ('primary' as const) : undefined })),
+      ...options.map((id) => ({ label: `${info(id).name} · ${level(id)} stress`, value: id, kind: answers.picks?.[itemId] === id ? ('primary' as const) : undefined })),
+      { label: `Keep ${info(original.exercise).name}, go light · ${level(original.exercise)} stress`, value: '__keep', kind: 'muted' as const },
       { label: 'Skip it today', value: '__skip', kind: 'muted' as const },
-      { label: `Keep ${info(original.exercise).name}, go light`, value: '__keep', kind: 'muted' as const },
     ])
     if (!choice) return
     answers.picks ??= {}

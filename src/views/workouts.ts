@@ -6,7 +6,7 @@ import {
   type Block, type Item, type Unit, type Workout,
 } from '../model'
 import { store } from '../store'
-import { fill, h, header, icon, refill, sheet, toast } from '../ui'
+import { fill, h, header, icon, refill, sheet, swipeRow, toast } from '../ui'
 import { pickExercises } from './browse'
 import { checkIn } from './checkin'
 import { WEEK_ORDER, difficulty, still } from './programs'
@@ -48,7 +48,7 @@ export function workoutCard(w: Workout) {
   const cover = coverExercise(w)
   const next = nextDayLabel(w)
   const startable = buildSteps(w).length > 0
-  return h('li', { class: 'wk-card' },
+  const card = h('div', { class: 'wk-card' },
     h('a', { class: 'wk-main', href: `#/workout/${w.id}` },
       cover ? still(cover, 'wk-still') : h('span', { class: 'wk-still no-still', 'aria-hidden': 'true' }),
       h('span', { class: 'grow' },
@@ -58,6 +58,19 @@ export function workoutCard(w: Workout) {
         h('small', {}, countExercises(w) ? gearLine(w) : 'No exercises yet'))),
     startable && h('button', { class: 'wk-start', 'aria-label': `Start ${w.name}`, onclick: () => checkIn(w) }, icon('play')),
   )
+  return h('li', {}, swipeRow(card, [
+    { label: `Edit ${w.name}`, icon: 'pencil', kind: 'edit', run: () => go(`#/edit/${w.id}`) },
+    { label: `Delete ${w.name}`, icon: 'trash', kind: 'danger', run: () => void removeWorkout(w) },
+  ]))
+}
+
+/** Deletes a workout right away, with Undo in the toast. Logged sessions stay in History. */
+async function removeWorkout(w: Workout) {
+  const repaint = () => go(location.hash || '#/workouts')
+  await store.deleteWorkout(w.id)
+  await reload()
+  repaint()
+  toast(`Deleted ${w.name}`, { label: 'Undo', run: async () => { await store.saveWorkout(w); await reload(); repaint() } })
 }
 
 export function workoutList(workouts: Workout[]) {

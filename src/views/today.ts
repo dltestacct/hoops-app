@@ -4,7 +4,7 @@
  */
 import { go, info, state } from '../app'
 import { LIBRARY } from '../catalog'
-import { BENCHES, benchValue, boardFor, formatBench, milestones, targetProgress, type BenchId, type Milestone } from '../benchmarks'
+import { BENCHES, benchValue, boardFor, formatBench, latestBodyweight, milestones, targetProgress, type BenchId, type Milestone } from '../benchmarks'
 import { consistency, goalProgress, keyLifts, musclesThisWeek, strengthSeries, totalWorkouts, weekActivity, weekTargets } from '../dashboard'
 import { GROUPS, groupOf } from '../library'
 import { nextWorkout, planWeeks, programById, programProgress, schedule } from '../programs'
@@ -26,7 +26,7 @@ export async function startWorkout(workout: Workout) {
   go(`#/play/${session.id}`)
 }
 
-const progressOptions = () => ({ units: state.settings.units, inSeason: state.settings.inSeason })
+const progressOptions = () => ({ units: state.settings.units, inSeason: state.settings.inSeason, bodyweight: latestBodyweight(state.settings.metrics) })
 
 function workoutCard(w: Workout, featured: boolean) {
   const steps = buildSteps(w)

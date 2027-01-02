@@ -2,7 +2,7 @@
  * The pre-workout check-in: turns a workout plus today's answers (sore spots, session length, hooping tonight,
  * equipment you can't get to) into today's workout and a list of what changed. Pure functions, no DOM or storage.
  */
-import { drillsFor, loads, sameSpot, spotLabel, type Spot } from './body'
+import { drillsFor, loads, sameSpot, spotLabel, stressOn, type Spot } from './body'
 import { LIBRARY, libraryExercise } from './catalog'
 import library from './data/library.json'
 import equipment from './data/equipment.json'
@@ -135,26 +135,40 @@ export function gentlerOptions(exercise: string, spots: Spot[], unavailable: str
   const picked: string[] = []
   // A jump on a sore foot, ankle or knee: hip power without the landing comes first.
   if (GROUP[exercise] === 'jumps') for (const id of LANDING_FREE_POWER) if (ok(id) && picked.length < limit - 1) picked.push(id)
+  const source = libraryExercise(exercise)
+  const group = GROUP[exercise]
+  const share = new Map(source?.muscles ?? [])
+  // How close in kind: shared muscles, same group, similar level, gear already out.
+  const relevance = (id: string) => {
+    const e = libraryExercise(id)!
+    return e.muscles.reduce((sum, [m, w]) => sum + Math.min(w, share.get(m) ?? 0), 0) + (GROUP[id] === group ? 0.6 : 0)
+      - 0.3 * Math.abs((LEVEL[id] ?? 2) - (LEVEL[exercise] ?? 2)) + (needsOf(id).every((g) => have.includes(g)) ? 0.2 : 0)
+  }
+  // The listed swaps, up to three steps out; closer steps win ties.
+  const seen = new Map<string, number>()
   let ring = swapsOf(exercise)
-  for (let step = 0; step < 3 && ring.length && picked.length < limit; step++) {
-    for (const id of ring) if (ok(id) && !picked.includes(id)) picked.push(id)
+  for (let step = 0; step < 3 && ring.length; step++) {
+    for (const id of ring) if (!seen.has(id) && ok(id) && !picked.includes(id)) seen.set(id, relevance(id) - 0.3 * step)
     ring = [...new Set(ring.flatMap(swapsOf))]
   }
-  if (picked.length < limit) {
-    const source = libraryExercise(exercise)
-    const group = GROUP[exercise]
-    if (source && group) {
-      const share = new Map(source.muscles)
-      const scored = LIBRARY.filter((e) => !picked.includes(e.id) && ok(e.id) && GROUP[e.id] && GROUP[e.id] !== 'mobility' && GROUP[e.id] !== 'conditioning')
-        .map((e) => ({ id: e.id, score: e.muscles.reduce((sum, [m, w]) => sum + Math.min(w, share.get(m) ?? 0), 0) + (GROUP[e.id] === group ? 0.6 : 0)
-          - 0.3 * Math.abs((LEVEL[e.id] ?? 2) - (LEVEL[exercise] ?? 2)) + (needsOf(e.id).every((g) => have.includes(g)) ? 0.2 : 0) }))
-        // Close in kind: same group, or the same main muscle.
-        .filter((x) => x.score >= 0.6 && (GROUP[x.id] === group || libraryExercise(x.id)!.muscles[0]?.[0] === source.muscles[0]?.[0]))
-        .sort((a, b) => b.score - a.score)
-      for (const x of scored) { if (picked.length >= limit) break; picked.push(x.id) }
-    }
+  for (const [id] of [...seen].sort((a, b) => b[1] - a[1])) if (picked.length < limit) picked.push(id)
+  if (picked.length < limit && source && group) {
+    const scored = LIBRARY.filter((e) => !picked.includes(e.id) && ok(e.id) && GROUP[e.id] && GROUP[e.id] !== 'mobility' && GROUP[e.id] !== 'conditioning')
+      .map((e) => ({ id: e.id, score: relevance(e.id) }))
+      // Close in kind: same group, or the same main muscle.
+      .filter((x) => x.score >= 0.6 && (GROUP[x.id] === group || libraryExercise(x.id)!.muscles[0]?.[0] === source.muscles[0]?.[0]))
+      .sort((a, b) => b.score - a.score)
+    for (const x of scored) { if (picked.length >= limit) break; picked.push(x.id) }
   }
-  return picked.slice(0, limit)
+  // Least stress on today's sore spots first.
+  const stress = (id: string) => Math.max(0, ...hurting.map((x) => stressOn(x, libraryExercise(id)!)))
+  return picked.slice(0, limit).map((id, n) => ({ id, n, s: stress(id) })).sort((a, b) => a.s - b.s || a.n - b.n).map((x) => x.id)
+}
+
+/** The most an exercise stresses any of today's sore or painful spots, 0 to 1. */
+export function spotStress(exercise: string, spots: Spot[]): number {
+  const lib = libraryExercise(exercise)
+  return lib ? Math.max(0, ...spots.filter((x) => x.severity !== 'stiff').map((x) => stressOn(x, lib))) : 0
 }
 
 const GROUP = library.group as Record<string, string>

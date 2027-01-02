@@ -169,3 +169,7 @@ export function formatBench(id: BenchId, v: number, units: string): string {
   const r = unit === 'in' ? Math.round(v * 2) / 2 : Math.round(v)
   return `${r} ${unit === 'reps' ? 'reps' : unit}`
 }
+
+/** Your latest logged body weight, or null. */
+export const latestBodyweight = (metrics: Metric[]): number | null =>
+  metrics.filter((m) => m.kind === 'bodyweight').sort((a, b) => b.at - a.at)[0]?.value ?? null

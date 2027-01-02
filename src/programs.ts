@@ -3,6 +3,7 @@
  * length you pick, scheduled on your lift days and kept clear of the day before a game. Each session is an ordinary
  * workout, so the check-in, equipment swaps and progression all work on it. Pure functions, no DOM.
  */
+import { cooldownFor } from './cooldown'
 import { libraryExercise } from './catalog'
 import { groupOf, levelOf } from './library'
 import type { Block, Item, Session, Workout } from './model'
@@ -195,9 +196,16 @@ export function sessionWorkout(p: Program, weeks: number, week: number, day: num
     const rx = prescribe(exercise, wk.goal, defaultRest)
     return { ...rx, sets: isBench ? Math.min(rx.sets, 3) : setsFor(rx.sets, wk, groupOf(exercise) === 'mobility' ? 'warmup' : 'work') }
   })
+  // Cool-down: easy 30-second holds for what this session worked hardest.
+  const cool = cooldownFor(work.map((w) => ({ exercise: w.exercise, sets: w.sets })), [...template.warmup, ...template.exercises])
+    .map((exercise): Omit<Item, 'id'> => ({ exercise, sets: 1, target: '30', unit: 'sec', perSide: false, rest: 10, note: 'Easy hold, slow breathing. Each side if it is one-sided.' }))
   const blocks: Block[] = [...warm, ...work].map((rx, i) => {
     const item: Item = { ...rx, id: `${p.id}-w${week}d${day}-${i}` }
     return { id: `${item.id}-b`, items: [item] }
+  })
+  cool.forEach((rx, n) => {
+    const item: Item = { ...rx, id: `${p.id}-w${week}d${day}-c${n}` }
+    blocks.push({ id: `${item.id}-b`, items: [item] })
   })
   return {
     id: `prog:${p.id}:w${week}d${day}`,
@@ -207,6 +215,9 @@ export function sessionWorkout(p: Program, weeks: number, week: number, day: num
   }
 }
 
+/** Cool-down items in a program session (their ids end in -c0, -c1, ...). */
+export const isCooldown = (item: Pick<Item, 'id'>) => /-c\d+$/.test(item.id)
+
 /** What a session is, for the workout list: its template, picture, one-line description, difficulty and the workout. */
 export function sessionSummary(p: Program, weeks: number, week: number, day: number, liftDays: number[], gameDays: number[], defaultRest = 90) {
   const slots = schedule(p, liftDays.length ? liftDays : p.days.map((_, i) => i + 1), gameDays)
@@ -215,7 +226,7 @@ export function sessionSummary(p: Program, weeks: number, week: number, day: num
   const plan = planWeeks(p, weeks)[week - 1]
   const isBench = !!p.benchmark && ((week === 1 && day === 0) || (plan?.test && day === 0))
   const template = isBench ? p.benchmark! : ordered.days[day % ordered.days.length]
-  const work = workout.blocks.slice(template.warmup.length).flatMap((b) => b.items)
+  const work = workout.blocks.slice(template.warmup.length).flatMap((b) => b.items).filter((i) => !isCooldown(i))
   const levels = work.map((i) => levelOf(i.exercise) ?? 2)
   const level = Math.max(1, Math.min(3, Math.round(levels.reduce((a, b) => a + b, 0) / Math.max(1, levels.length)))) as 1 | 2 | 3
   return { workout, template, level, weekday: slots[day % slots.length]?.day }
