@@ -681,3 +681,6 @@ textarea.autogrow { resize: none; overflow: hidden; min-height: 64px; }
 .milestone small.eta { color: var(--accent); font-weight: 600; }
 .meta.eta { color: var(--ink); }
 .meta.pad { max-width: 60ch; }
+.proj-grid { display: grid; gap: 12px; }
+.proj-grid > .card { margin: 0; }
+@media (min-width: 900px) { .proj-grid { grid-template-columns: 1fr 1fr; align-items: start; } }

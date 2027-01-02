@@ -132,7 +132,7 @@ export function renderProjections(root: HTMLElement) {
       h('h2', { class: 'card-title' }, `By ${short(horizon)}`),
       h('ul', { class: 'proj-summary-list' }, ...projections.map((p) => h('li', {}, h('span', {}, p.label), headline(p))))),
     h('h2', { class: 'section' }, 'Benchmarks'),
-    ...projections.map((p) => {
+    h('div', { class: 'proj-grid' }, ...projections.map((p) => {
       const goal = p.id !== 'workouts' && p.id !== 'lift' ? s.goals.find((g) => g.kind === p.id) : undefined
       const better = p.id === 'workouts' || p.id === 'lift' || BENCHES[p.id as BenchId].higherIsBetter
       const eta = goal && etaFor(p, goal.value, better, now)
@@ -147,10 +147,10 @@ export function renderProjections(root: HTMLElement) {
             goal && h('p', { class: 'meta eta' }, eta ? `Target ${fmt(p, goal.value)}: around ${short(eta)}` : `Target ${fmt(p, goal.value)}: not within a year at this pace`),
             table(p, horizon, now),
           ])
-    }),
+    })),
     h('h2', { class: 'section' }, 'Your lifts'),
     lifts.length === 0 && h('p', { class: 'meta pad' }, 'Log sets with weight and your main lifts show up here, each with its trend.'),
-    ...lifts.map((p) => {
+    h('div', { class: 'proj-grid' }, ...lifts.map((p) => {
       const goal = s.goals.find((g) => g.kind === 'lift' && info(g.exercise ?? '').name === p.label)
       const eta = goal && etaFor(p, goal.value, true, now)
       return h('section', { class: 'card proj-card' },
@@ -162,7 +162,7 @@ export function renderProjections(root: HTMLElement) {
           goal && h('p', { class: 'meta eta' }, eta ? `Target ${fmt(p, goal.value)}: around ${short(eta)}` : `Target ${fmt(p, goal.value)}: not within a year at this pace`),
           table(p, horizon, now),
         ])
-    }),
+    })),
     h('h2', { class: 'section' }, 'Milestones'),
     h('section', { class: 'card' },
       h('h2', { class: 'card-title sr-only' }, 'Milestones'),
