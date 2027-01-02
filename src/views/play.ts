@@ -229,6 +229,70 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
       else showStep()
     }
 
+    const logButton = () => h('button', { class: 'btn primary huge', onclick: log }, icon('check'), 'Log set')
+    const inputs = () => [
+      h('div', { class: `log-grid ${usesWeight ? '' : 'single'}` },
+        weightField,
+        h('label', {}, h('span', {}, UNIT_WORD[unit]), stepper(amount, unit === 'sec' ? 5 : 1, UNIT_WORD[unit])),
+      ),
+      addWeight,
+    ]
+    const holdArea = h('div', { class: 'hold-area' })
+    // Timed sets: a Start button runs a get-ready count, then the hold (each side if one-sided), then Log set.
+    const idle = () => refill(holdArea, ...inputs(), ...(unit === 'sec'
+      ? [h('button', { class: 'btn primary huge', onclick: runTimer }, icon('play'), `Start ${readNumber(amount) ?? targetNumber(step.item.target) ?? 30}s`),
+        h('button', { class: 'link-btn', onclick: log }, 'Log without the timer')]
+      : [logButton()]))
+
+    function runTimer() {
+      unlockAudio()
+      const hold = readNumber(amount) ?? targetNumber(step.item.target) ?? 30
+      const phases: { label: string; secs: number; counts: boolean }[] = [{ label: 'Get ready', secs: 3, counts: false }]
+      if (step.item.perSide) phases.push({ label: 'First side', secs: hold, counts: true }, { label: 'Switch sides', secs: 5, counts: false }, { label: 'Second side', secs: hold, counts: true })
+      else phases.push({ label: 'Hold', secs: hold, counts: true })
+      let p = 0
+      let end = Date.now() + phases[0].secs * 1000
+      let held = 0
+      const title = h('p', { class: 'hold-phase', 'aria-live': 'assertive' }, phases[0].label)
+      const clock = h('p', { class: 'clock', 'aria-hidden': 'true' }, String(phases[0].secs))
+      const ring = h('div', { class: 'ring', style: '--p: 1' }, clock)
+      const finish = (secs: number, early: boolean) => {
+        clearInterval(restTimer)
+        if (!early) alarm()
+        amount.value = String(Math.round(secs))
+        refill(holdArea,
+          h('p', { class: 'hold-done' }, early ? `Stopped at ${Math.round(secs)}s` : `Done: ${Math.round(secs)}s${step.item.perSide ? ' each side' : ''}`),
+          ...inputs(), logButton(),
+          h('button', { class: 'btn ghost', onclick: runTimer }, 'Run it again'))
+      }
+      const tick = () => {
+        const left = (end - Date.now()) / 1000
+        const ph = phases[p]
+        clock.textContent = String(Math.max(0, Math.ceil(left)))
+        ring.style.setProperty('--p', String(Math.max(0, Math.min(1, left / ph.secs))))
+        if (left > 0) return
+        if (ph.counts) held = ph.secs
+        p++
+        if (p >= phases.length) return finish(hold, false)
+        alarm()
+        end = Date.now() + phases[p].secs * 1000
+        title.textContent = phases[p].label
+        ring.classList.toggle('ready', !phases[p].counts)
+      }
+      ring.classList.add('ready')
+      refill(holdArea,
+        h('div', { class: 'hold-timer' }, title, ring,
+          h('div', { class: 'row center' },
+            h('button', { class: 'btn', onclick: () => { clearInterval(restTimer); idle() } }, 'Cancel'),
+            h('button', { class: 'btn primary', onclick: () => {
+              const ph = phases[p]
+              finish(ph.counts ? Math.max(held, ph.secs - Math.max(0, (end - Date.now()) / 1000)) : held, true)
+            } }, 'Stop'))))
+      clearInterval(restTimer)
+      restTimer = window.setInterval(tick, 200)
+    }
+    idle()
+
     refill(panel, 
       h('div', { class: 'now' },
         h('h2', {}, ex.name),
@@ -240,12 +304,7 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
           h('strong', {}, `Today: ${projectionLabel(target, unit, state.settings.units)}`), h('span', {}, target.text)),
         h('p', { class: 'meta' }, `Last time: ${prevText}`),
       ),
-      h('div', { class: `log-grid ${usesWeight ? '' : 'single'}` },
-        weightField,
-        h('label', {}, h('span', {}, UNIT_WORD[unit]), stepper(amount, unit === 'sec' ? 5 : 1, UNIT_WORD[unit])),
-      ),
-      addWeight,
-      h('button', { class: 'btn primary huge', onclick: log }, icon('check'), 'Log set'),
+      holdArea,
       h('div', { class: 'row between' },
         h('button', { class: 'btn ghost', disabled: index === 0, onclick: () => { index = Math.max(0, index - 1); showStep() } }, 'Previous'),
         h('span', { class: 'meta' }, `${live.sets.length} of ${steps.length} sets`),

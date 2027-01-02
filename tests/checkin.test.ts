@@ -5,6 +5,7 @@ import { bestSwap, buildPlan, estimateMinutes, gearList, gentlerOptions, needsOf
 import { groupOf } from '../src/library'
 import { ALL_GEAR } from '../src/model'
 import { seedWorkouts } from '../src/seed'
+import { PROGRAMS, sessionWorkout } from '../src/programs'
 
 const workoutB = () => seedWorkouts().find((w) => w.id === 'w-seed-b')!
 const workoutA = () => seedWorkouts().find((w) => w.id === 'w-seed-a')!
@@ -61,7 +62,7 @@ describe('sore spots', () => {
     // After the six warmup blocks, before the first jump.
     expect(ids.indexOf('banded-ankle-dorsiflexion-mobilization')).toBeLessThan(ids.indexOf('custom:depth-drop-broad-jump'))
     expect(ids.indexOf('banded-ankle-dorsiflexion-mobilization')).toBeGreaterThan(ids.indexOf('glute-bridge'))
-    expect(plan.changes.filter((c) => c.kind === 'added')).toHaveLength(2)
+    expect(plan.changes.filter((c) => c.kind === 'added' && !c.text.startsWith('Cool-down'))).toHaveLength(2)
   })
   it('takes a set off loaded lifts when it hurts', () => {
     const plan = buildPlan(workoutA(), { ...base, spots: [{ region: 'knee', side: 'right', severity: 'painful' }] })
@@ -122,10 +123,33 @@ describe('session length and game days', () => {
     // Trims before it drops, so it doesn't undershoot by much.
     expect(plan.minutes).toBeGreaterThan(35)
   })
-  it('leaves a workout alone when nothing applies', () => {
+  it('leaves a workout alone when nothing applies, apart from a cool-down', () => {
     const plan = buildPlan(workoutB(), base)
-    expect(plan.changes).toEqual([])
-    expect(exercises(plan.workout)).toEqual(exercises(workoutB()))
+    expect(plan.changes.every((c) => c.text.startsWith('Cool-down'))).toBe(true)
+    expect(exercises(plan.workout).slice(0, exercises(workoutB()).length)).toEqual(exercises(workoutB()))
+  })
+  it('a built workout with no warm-up gets a matched warm-up and cool-down', () => {
+    const built = { id: 'w', name: 'Mine', days: [], updatedAt: 0, blocks: ['barbell-squat', 'barbell-bench-press', 'pull-ups'].map((exercise, n) =>
+      ({ id: `b${n}`, items: [{ id: `i${n}`, exercise, sets: 4, target: '6', unit: 'reps' as const, perSide: false, rest: 120 }] })) }
+    const plan = buildPlan(built, base)
+    const items = plan.workout.blocks.flatMap((b) => b.items)
+    expect(plan.changes.filter((c) => c.text.startsWith('Warm-up')).length).toBe(2)
+    expect(items[0].note).toMatch(/Warm-up/)
+    const cool = items.filter((i) => /-c\d+$/.test(i.id))
+    expect(cool.length).toBe(3)
+    expect(items.slice(-3)).toEqual(cool)
+  })
+  it('a program session already has both, so nothing is added', () => {
+    const p = PROGRAMS.find((x) => x.id === 'hooper-athlete')!
+    const plan = buildPlan(sessionWorkout(p, 12, 2, 0), base)
+    expect(plan.changes.filter((c) => /^(Warm-up|Cool-down)/.test(c.text))).toEqual([])
+  })
+  it('warm-up and cool-down spare a sore spot', () => {
+    const built = { id: 'w', name: 'Legs', days: [], updatedAt: 0, blocks: [{ id: 'b', items: [{ id: 'i', exercise: 'barbell-squat', sets: 4, target: '6', unit: 'reps' as const, perSide: false, rest: 120 }] }] }
+    const spot: Spot = { region: 'hip-flexor', side: 'right', severity: 'sore' }
+    const plan = buildPlan(built, { ...base, spots: [spot] })
+    const added = plan.workout.blocks.flatMap((b) => b.items).filter((i) => /Warm-up|Cool-down/.test(i.note ?? ''))
+    for (const i of added) expect(loads(spot, libraryExercise(i.exercise)!)).toBe(false)
   })
 })
 

@@ -29,7 +29,37 @@ const STRETCHES: Record<string, string[]> = {
 }
 
 /** Up to `count` stretches for the muscles worked most (share x sets), skipping any already in the session. */
-export function cooldownFor(work: { exercise: string; sets: number }[], skip: string[] = [], count = 3): string[] {
+export function cooldownFor(work: { exercise: string; sets: number }[], skip: string[] = [], count = 3, allowed: (id: string) => boolean = () => true): string[] {
+  return pickFor(STRETCHES, work, skip, count, allowed)
+}
+
+/** Muscle -> moving warm-ups (dynamic, not long holds), best first. */
+const WARMUPS: Record<string, string[]> = {
+  Quads: ['worlds-greatest-stretch', 'walking-knee-hugs'],
+  'Hip Flexors': ['worlds-greatest-stretch', 'leg-swings-front-to-back'],
+  Glutes: ['walking-knee-hugs', 'hip-circles'],
+  Hamstrings: ['leg-swings-front-to-back', 'hip-hinge-drill'],
+  Adductors: ['spiderman-stretch', 'frog-rock-backs'],
+  Calves: ['heel-and-toe-walks', 'seated-ankle-circles'],
+  Tibialis: ['heel-and-toe-walks'],
+  Chest: ['arm-circles-front-back', 'broomstick-pass-throughs'],
+  'Front Delts': ['arm-circles-front-back', 'broomstick-pass-throughs'],
+  Triceps: ['arm-circles-front-back'],
+  Lats: ['quadruped-thoracic-rotation', 'scapular-pull-up'],
+  'Upper Back': ['quadruped-thoracic-rotation', 'open-book-rotation'],
+  'Rear Delts': ['arm-circles-front-back'],
+  Traps: ['seated-shoulder-rolls-scapular-retraction'],
+  'Lower Back': ['cat-camel', 'bird-dog'],
+  Core: ['bird-dog', 'cat-camel'],
+  Obliques: ['open-book-rotation'],
+}
+
+/** Up to `count` moving warm-ups for the muscles this workout works most, skipping any already in it. */
+export function warmupFor(work: { exercise: string; sets: number }[], skip: string[] = [], count = 2, allowed: (id: string) => boolean = () => true): string[] {
+  return pickFor(WARMUPS, work, skip, count, allowed)
+}
+
+function pickFor(map: Record<string, string[]>, work: { exercise: string; sets: number }[], skip: string[], count: number, allowed: (id: string) => boolean) {
   const load = new Map<string, number>()
   for (const { exercise, sets } of work) {
     for (const [m, share] of libraryExercise(exercise)?.muscles ?? []) load.set(m, (load.get(m) ?? 0) + share * Math.max(1, sets))
@@ -37,7 +67,7 @@ export function cooldownFor(work: { exercise: string; sets: number }[], skip: st
   const picked: string[] = []
   for (const [muscle] of [...load].sort((a, b) => b[1] - a[1])) {
     if (picked.length >= count) break
-    const id = (STRETCHES[muscle] ?? []).find((s) => !picked.includes(s) && !skip.includes(s) && libraryExercise(s))
+    const id = (map[muscle] ?? []).find((s) => !picked.includes(s) && !skip.includes(s) && libraryExercise(s) && allowed(s))
     if (id) picked.push(id)
   }
   return picked

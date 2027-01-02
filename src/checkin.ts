@@ -3,6 +3,8 @@
  * equipment you can't get to) into today's workout and a list of what changed. Pure functions, no DOM or storage.
  */
 import { drillsFor, loads, sameSpot, spotLabel, stressOn, type Spot } from './body'
+import { cooldownFor, warmupFor } from './cooldown'
+import { prescribe } from './prescribe'
 import { LIBRARY, libraryExercise } from './catalog'
 import library from './data/library.json'
 import equipment from './data/equipment.json'
@@ -224,6 +226,9 @@ export function buildPlan(source: Workout, answers: CheckIn, names: Record<strin
       if (to && to !== item.exercise) {
         const why = picked ? 'your pick' : `no ${missing.map((g) => gearLabel(g).toLowerCase()).join(' or ')}`
         changes.push({ kind: 'swapped', item: item.id, text: `${name(item.exercise)} → ${name(to)} (${why})` })
+        // A timed hold swapped for a rep exercise (or back) takes the new one's usual target, keeping the sets.
+        const rx = prescribe(to, 'general')
+        if (rx.unit !== item.unit) Object.assign(item, { unit: rx.unit, target: rx.target, perSide: rx.perSide })
         item.exercise = to
       } else if (missing.length) {
         flagged[item.id] = `Needs ${missing.map(gearLabel).join(', ')}. No good swap found.`
@@ -250,6 +255,10 @@ export function buildPlan(source: Workout, answers: CheckIn, names: Record<strin
       }
     }
   }
+
+  // What the workout had before today's additions: programs and most saved workouts open with a warm-up.
+  const hadWarmup = workout.blocks.length > 0 && isWarmup(workout.blocks[0])
+  const hadCooldown = workout.blocks.some((b) => b.items.some((i) => /-c\d+$/.test(i.id)))
 
   // 3. Sore spots: drills added after the warmup, and a heads-up on lifts that load the spot.
   const present = new Set(workout.blocks.flatMap((b) => b.items.map((i) => i.exercise)))
@@ -284,9 +293,32 @@ export function buildPlan(source: Workout, answers: CheckIn, names: Record<strin
     }
   }
 
+  // 3b. A workout with no warm-up or cool-down gets both, matched to what it works and sparing sore spots.
+  const sore = answers.spots.filter((x) => x.severity !== 'stiff')
+  const spares = (id: string) => { const lib = libraryExercise(id); return !!lib && !sore.some((x) => loads(x, lib)) }
+  const work = workout.blocks.filter((b) => !isWarmup(b)).flatMap((b) => b.items).map((i) => ({ exercise: i.exercise, sets: i.sets }))
+  const bookends: Block[] = []
+  if (!hadWarmup && work.length) {
+    const ids = warmupFor(work, [...present], 2, spares)
+    const blocks = ids.map((exercise): Block => ({ id: uid('b'), items: [{ id: uid('i'), exercise, sets: 1, target: '8', unit: 'reps', perSide: false, rest: 15, note: 'Warm-up: easy, full range.' }] }))
+    workout.blocks.unshift(...blocks)
+    bookends.push(...blocks)
+    if (ids.length) changes.push({ kind: 'added', item: blocks[0].items[0].id, text: `Warm-up: ${ids.map(name).join(', ')} (matched to today's lifts)` })
+    for (const b of blocks.slice(1)) changes.push({ kind: 'added', item: b.items[0].id, text: `Warm-up: ${name(b.items[0].exercise)}` })
+  }
+  if (!hadCooldown && work.length) {
+    const ids = cooldownFor(work, [...present, ...bookends.map((b) => b.items[0].exercise)], 3, spares)
+    ids.forEach((exercise, n) => {
+      const block: Block = { id: uid('b'), items: [{ id: `${uid('i')}-c${n}`, exercise, sets: 1, target: '30', unit: 'sec', perSide: false, rest: 10, note: 'Cool-down: easy hold, slow breathing. Each side if one-sided.' }] }
+      workout.blocks.push(block)
+      bookends.push(block)
+      changes.push({ kind: 'added', item: block.items[0].id, text: `Cool-down: ${name(exercise)}` })
+    })
+  }
+
   // 4. Fit the session: first one set fewer on accessories (from the end), then drop accessories from the end.
   const limit = SESSION_MINUTES[answers.length]
-  const isProtected = (block: Block, index: number) => added.includes(block) || isWarmup(block) || index <= firstMain + 2
+  const isProtected = (block: Block, index: number) => added.includes(block) || bookends.includes(block) || isWarmup(block) || index <= firstMain + 2
   let minutes = estimateMinutes(workout)
   for (let i = workout.blocks.length - 1; i >= 0 && minutes > limit; i--) {
     const block = workout.blocks[i]
