@@ -2,10 +2,12 @@
  * Projections: where each benchmark is heading by the end of your program, with a chart of what you've logged
  * and the line ahead, and a date for each milestone.
  */
-import { state } from '../app'
+import { info, state } from '../app'
+import { keyLifts } from '../dashboard'
+import { isLower } from '../progress'
 import { BENCHES, formatBench, type BenchId } from '../benchmarks'
 import { programById } from '../programs'
-import { etaFor, horizonFor, milestoneForecasts, projectAll, type MilestoneForecast, type Point, type Projection } from '../projections'
+import { etaFor, horizonFor, milestoneForecasts, projectAll, projectLift, type MilestoneForecast, type Point, type Projection } from '../projections'
 import { fill, h, header, icon } from '../ui'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -19,7 +21,8 @@ function svg(tag: string, attrs: Record<string, string | number>, text?: string)
   return el
 }
 
-const fmt = (p: Projection, v: number) => (p.id === 'workouts' ? `${Math.round(v)} workouts` : formatBench(p.id as BenchId, v, state.settings.units))
+const fmt = (p: Projection, v: number) =>
+  p.id === 'workouts' ? `${Math.round(v)} workouts` : p.id === 'lift' ? `${Math.round(v)} ${state.settings.units}` : formatBench(p.id as BenchId, v, state.settings.units)
 
 /**
  * History as a solid line with dots, the projection dashed (or a shaded band when rough), a dotted target and a
@@ -120,19 +123,21 @@ export function renderProjections(root: HTMLElement) {
   const forecasts = milestoneForecasts({ ...input, reach: s.reach })
   const upcoming = forecasts.filter((m) => m.status !== 'done').sort((a, b) => (a.eta ?? Infinity) - (b.eta ?? Infinity))
   const earned = forecasts.filter((m) => m.status === 'done')
+  const lifts = keyLifts(state.sessions, 4).map((id) => projectLift(state.sessions, id, info(id).name, s.plays && s.inSeason && isLower(id), horizon, now))
 
   fill(root,
-    header('Projections', { back: '#/today' }),
+    header('Progress'),
     h('p', { class: 'meta pad' }, `Where you're heading by ${endName}, from what you've logged. It updates every time you log a set, a weigh-in or a jump.`),
     h('section', { class: 'card proj-summary' },
       h('h2', { class: 'card-title' }, `By ${short(horizon)}`),
       h('ul', { class: 'proj-summary-list' }, ...projections.map((p) => h('li', {}, h('span', {}, p.label), headline(p))))),
+    h('h2', { class: 'section' }, 'Benchmarks'),
     ...projections.map((p) => {
-      const goal = p.id !== 'workouts' ? s.goals.find((g) => g.kind === p.id) : undefined
-      const better = p.id === 'workouts' || BENCHES[p.id as BenchId].higherIsBetter
+      const goal = p.id !== 'workouts' && p.id !== 'lift' ? s.goals.find((g) => g.kind === p.id) : undefined
+      const better = p.id === 'workouts' || p.id === 'lift' || BENCHES[p.id as BenchId].higherIsBetter
       const eta = goal && etaFor(p, goal.value, better, now)
       return h('section', { class: 'card proj-card' },
-        h('h2', { class: 'card-title' }, p.label),
+        h('h3', { class: 'card-title' }, p.label),
         headline(p),
         p.method === 'none'
           ? h('p', { class: 'meta' }, p.need ?? '')
@@ -143,8 +148,24 @@ export function renderProjections(root: HTMLElement) {
             table(p, horizon, now),
           ])
     }),
+    h('h2', { class: 'section' }, 'Your lifts'),
+    lifts.length === 0 && h('p', { class: 'meta pad' }, 'Log sets with weight and your main lifts show up here, each with its trend.'),
+    ...lifts.map((p) => {
+      const goal = s.goals.find((g) => g.kind === 'lift' && info(g.exercise ?? '').name === p.label)
+      const eta = goal && etaFor(p, goal.value, true, now)
+      return h('section', { class: 'card proj-card' },
+        h('h3', { class: 'card-title' }, p.label),
+        headline(p),
+        p.method === 'none' && p.history.length < 2 ? h('p', { class: 'meta' }, p.need ?? '') : [
+          chart(p, horizon, now, goal?.value),
+          h('p', { class: 'meta' }, p.method === 'none' ? p.need : p.basis),
+          goal && h('p', { class: 'meta eta' }, eta ? `Target ${fmt(p, goal.value)}: around ${short(eta)}` : `Target ${fmt(p, goal.value)}: not within a year at this pace`),
+          table(p, horizon, now),
+        ])
+    }),
+    h('h2', { class: 'section' }, 'Milestones'),
     h('section', { class: 'card' },
-      h('h2', { class: 'card-title' }, 'Milestones'),
+      h('h2', { class: 'card-title sr-only' }, 'Milestones'),
       h('p', { class: 'meta' }, 'One date each, from the same trends. Rim goals stay rough until you have 3 jump tests.'),
       h('ul', { class: 'ms-list' }, ...upcoming.map(milestoneLine)),
       earned.length > 0 && h('h3', { class: 'level-head' }, `Earned (${earned.length})`),

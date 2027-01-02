@@ -29,7 +29,7 @@ export interface ProgressOptions {
 }
 
 const BIG = ['barbell', 'trap-bar', 'smith', 'rack', 'leg-press', 'hack-squat', 'lower-body-machine', 'sled', 'landmine']
-const isLower = (exercise: string) => ['legs', 'posterior'].includes(groupOf(exercise) ?? '')
+export const isLower = (exercise: string) => ['legs', 'posterior'].includes(groupOf(exercise) ?? '')
 
 /** How much the weight goes up next time. */
 export function stepFor(exercise: string, o: ProgressOptions): number {

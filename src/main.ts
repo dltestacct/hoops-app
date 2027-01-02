@@ -16,6 +16,7 @@ const view = document.getElementById('view')!
 const tabs: [hash: string, label: string, iconName: string][] = [
   ['#/today', 'Today', 'today'],
   ['#/workouts', 'Workouts', 'list'],
+  ['#/projections', 'Progress', 'trend'],
   ['#/history', 'History', 'chart'],
   ['#/settings', 'Settings', 'gear'],
 ]
@@ -32,7 +33,7 @@ async function route() {
   view.replaceChildren()
   view.className = `view page-${page}`
   for (const a of nav.querySelectorAll('a')) {
-    const current = a.getAttribute('href') === `#/${page}` || ((page === 'workout' || page === 'edit' || page === 'choose' || page === 'program' || page === 'preview' || page === 'projections') && a.getAttribute('href') === (page === 'workout' || page === 'edit' ? '#/workouts' : '#/today')) || (page === 'session' && a.getAttribute('href') === '#/history')
+    const current = a.getAttribute('href') === `#/${page}` || ((page === 'workout' || page === 'edit' || page === 'choose' || page === 'program' || page === 'preview') && a.getAttribute('href') === (page === 'workout' || page === 'edit' ? '#/workouts' : '#/today')) || (page === 'session' && a.getAttribute('href') === '#/history')
     if (current) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }

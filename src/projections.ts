@@ -11,6 +11,7 @@
  *   any weight you lose.
  */
 import { BENCHES, bestAmount, milestones, strengthPoints, type BenchId, type Milestone } from './benchmarks'
+import { e1rm } from './dashboard'
 import type { Metric, Session } from './model'
 
 const DAY = 864e5
@@ -20,7 +21,7 @@ const TAU = 21
 export interface Point { at: number; value: number }
 
 export interface Projection {
-  id: BenchId | 'workouts'
+  id: BenchId | 'workouts' | 'lift'
   label: string
   history: Point[]
   method: 'trend' | 'rough' | 'none'
@@ -218,4 +219,15 @@ export function milestoneForecasts(input: ProjectionInput & { reach: number | nu
 export function horizonFor(program: { startedAt: number; weeks: number } | null, now = Date.now()): number {
   const end = program ? program.startedAt + program.weeks * WEEK : 0
   return end > now + WEEK ? end : now + 12 * WEEK
+}
+
+/** One lift's estimated one-rep max over time and where it's heading. Needs 3 sessions over 2 weeks for a trend. */
+export function projectLift(sessions: Session[], exercise: string, name: string, inSeasonLower: boolean, horizon: number, now = Date.now()): Projection {
+  const history = sessions.filter((s) => s.endedAt != null).sort((a, b) => a.startedAt - b.startedAt).flatMap((s) => {
+    const best = Math.max(0, ...s.sets.filter((l) => l.exercise === exercise && l.weight && l.amount).map((l) => e1rm(l.weight!, l.amount!)))
+    return best ? [{ at: s.startedAt, value: best }] : []
+  })
+  if (!enough(history, 14)) return { id: 'lift', label: name, history, method: 'none', atEnd: null, need: 'Log it on at least 3 days over 2 weeks for a trend.', basis: '' }
+  const at = growth(history, now, inSeasonLower ? 0.5 : 1)
+  return { id: 'lift', label: name, history, method: 'trend', at, atEnd: at(horizon), basis: `Best single rep, estimated from ${history.length} sessions over ${weeksText(history[history.length - 1].at - history[0].at)}.` }
 }
