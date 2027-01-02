@@ -60,7 +60,14 @@ export interface Session {
   plan?: Workout
   /** What the check-in said, in short: "Left heel sore · Express · Hooping tonight". */
   checkin?: string
+  /** The setup picked at the check-in (gym, home...). Older sessions have none. */
+  setup?: string
+  /** Sauna, steam, hot tub and cold plunge rounds after the workout, in order. */
+  recovery?: RecoveryRound[]
 }
+
+export type RecoveryKind = 'sauna' | 'steam' | 'hot-tub' | 'cold'
+export interface RecoveryRound { kind: RecoveryKind; minutes: number; at: number }
 
 /** A place you train and the equipment it has. Bodyweight work needs nothing, so it is always available. */
 export interface Setup {

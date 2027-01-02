@@ -4,6 +4,9 @@ import { store } from '../store'
 import { confirmAction, dateLabel, h, header, fill, icon, swipeRow, toast, type SwipeAction } from '../ui'
 import { continueSession, setsLeft } from './play'
 import { celebrateNew } from './badges'
+import { offersRecovery, roundsText } from './recovery'
+import { sessionCalories } from '../calories'
+import { latestBodyweight } from '../benchmarks'
 
 /** A small line of the heaviest set per session. Drawn as SVG; colours come from CSS. */
 function sparkline(p: Progress) {
@@ -91,6 +94,15 @@ export function renderSession(root: HTMLElement, id: string) {
     header(s.workoutName, { back: '#/history' }),
     h('p', { class: 'meta pad' }, `${dateLabel(s.startedAt)}, ${s.endedAt ? formatDuration(s.endedAt - s.startedAt) : 'in progress'}, ${s.sets.length} sets`),
     badgeSlot,
+    s.endedAt != null && (() => {
+      const cal = sessionCalories(s, latestBodyweight(state.settings.metrics), state.settings.units)
+      return h('div', { class: 'card recovery-card' },
+        h('p', {}, h('strong', {}, cal ? `≈ ${cal.total} cal` : 'Calories'), h('span', { class: 'meta' }, cal
+          ? ` estimate${cal.recovery ? ` · ${cal.recovery} from recovery` : ''}`
+          : ' · add your body weight in Settings for an estimate')),
+        s.recovery?.length ? h('p', { class: 'meta' }, `Recovery: ${roundsText(s)}`) : null,
+        offersRecovery(s) && h('a', { class: 'btn', href: `#/recovery/${s.id}` }, icon('plus'), s.recovery?.length ? 'Edit recovery' : 'Add recovery'))
+    })(),
     (() => {
       const { left, total } = setsLeft(s)
       return s.endedAt != null && left > 0 && h('div', { class: 'card continue-card' },

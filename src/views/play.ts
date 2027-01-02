@@ -4,6 +4,7 @@ import { buildSteps, formatClock, formatDuration, formatTarget, lastSets, target
 import { project, projectionLabel } from '../progress'
 import { latestBodyweight } from '../benchmarks'
 import { celebrateNew } from './badges'
+import { offersRecovery } from './recovery'
 import { store } from '../store'
 import { confirmAction, h, icon, numberInput, readNumber, sheet, toast, fill, refill } from '../ui'
 import { libraryExercise } from '../catalog'
@@ -395,6 +396,7 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
         badgeSlot,
         live.workoutName === 'Test day' && testResults(),
         unsaved && h('button', { class: 'btn', onclick: saveAsWorkout }, icon('plus'), 'Save as a workout'),
+        offersRecovery(live) && h('a', { class: 'btn huge', href: `#/recovery/${live.id}` }, icon('plus'), 'Add recovery'),
         h('a', { class: 'btn primary huge', href: `#/session/${live.id}` }, 'See summary'),
         h('button', { class: 'btn ghost', onclick: undoLast }, 'Undo last set'),
       ),

@@ -408,6 +408,7 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
       id: uid('s'), workout: workout.id, workoutName: workout.name, startedAt: Date.now(), endedAt: null, sets: [],
       plan: changed ? plan.workout : undefined,
       checkin: summary,
+      setup: currentSetup().id,
     }
     try { localStorage.setItem(SPOTS_KEY, JSON.stringify({ spots: answers.spots, at: Date.now() })) } catch { /* fine */ }
     await store.saveSession(session)

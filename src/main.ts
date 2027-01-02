@@ -11,6 +11,7 @@ import { renderSettings } from './views/settings'
 import { renderToday } from './views/today'
 import { renderEditor, renderWorkoutView, renderWorkouts } from './views/workouts'
 import { renderProjections } from './views/projections'
+import { renderRecovery } from './views/recovery'
 
 const view = document.getElementById('view')!
 const tabs: [hash: string, label: string, iconName: string][] = [
@@ -33,12 +34,12 @@ async function route() {
   view.replaceChildren()
   view.className = `view page-${page}`
   for (const a of nav.querySelectorAll('a')) {
-    const current = a.getAttribute('href') === `#/${page}` || ((page === 'workout' || page === 'edit' || page === 'choose' || page === 'program' || page === 'preview') && a.getAttribute('href') === (page === 'workout' || page === 'edit' ? '#/workouts' : '#/today')) || (page === 'session' && a.getAttribute('href') === '#/history')
+    const current = a.getAttribute('href') === `#/${page}` || ((page === 'workout' || page === 'edit' || page === 'choose' || page === 'program' || page === 'preview') && a.getAttribute('href') === (page === 'workout' || page === 'edit' ? '#/workouts' : '#/today')) || ((page === 'session' || page === 'recovery') && a.getAttribute('href') === '#/history')
     if (current) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
   // Screens with their own sticky action hide the tab bar so nothing covers it.
-  nav.hidden = page === 'play' || page === 'checkin' || page === 'program' || page === 'workout' || page === 'edit'
+  nav.hidden = page === 'play' || page === 'recovery' || page === 'checkin' || page === 'program' || page === 'workout' || page === 'edit'
   switch (page) {
     case 'workouts': renderWorkouts(view); break
     case 'workout': renderWorkoutView(view, id); break
@@ -49,6 +50,7 @@ async function route() {
     case 'program': renderProgram(view, id); break
     case 'preview': renderWorkoutPreview(view, id); break
     case 'projections': renderProjections(view); break
+    case 'recovery': renderRecovery(view, id); break
     case 'history': renderHistory(view); break
     case 'session': renderSession(view, id); break
     case 'exercise': renderExercise(view, id); break
