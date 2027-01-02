@@ -38,10 +38,18 @@ const DAY = 864e5
 const finished = (sessions: Session[]) => sessions.filter((s) => s.endedAt != null).sort((a, b) => a.startedAt - b.startedAt)
 
 /** The best amount in one set of an exercise, per session. */
-function bestAmount(sessions: Session[], exercise: string) {
+export function bestAmount(sessions: Session[], exercise: string) {
   return finished(sessions)
     .map((s) => ({ at: s.startedAt, value: Math.max(0, ...s.sets.filter((l) => l.exercise === exercise && l.amount).map((l) => l.amount!)) }))
     .filter((p) => p.value > 0)
+}
+
+/** Per session, the best squat or trap bar one-rep estimate. */
+export function strengthPoints(sessions: Session[]) {
+  return finished(sessions).flatMap((s) => {
+    const best = Math.max(0, ...s.sets.filter((l) => STRENGTH_LIFTS.includes(l.exercise) && l.weight && l.amount).map((l) => e1rm(l.weight!, l.amount!)))
+    return best ? [{ at: s.startedAt, value: best }] : []
+  })
 }
 
 export interface BenchValue {
@@ -151,3 +159,13 @@ export function milestones({ plays, reach, sessions, metrics, now = Date.now() }
 }
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, '').replace(/\.$/, ''))
+
+/** A benchmark value in its unit: "27 in", "1.6×", "192 lb", "2.5 a week". */
+export function formatBench(id: BenchId, v: number, units: string): string {
+  const unit = BENCHES[id].unit
+  if (unit === 'x') return `${v.toFixed(2).replace(/0$/, '')}×`
+  if (unit === '/wk') return `${Number.isInteger(v) ? v : v.toFixed(1)} a week`
+  if (unit === 'weight') return `${Math.round(v * 10) / 10} ${units}`
+  const r = unit === 'in' ? Math.round(v * 2) / 2 : Math.round(v)
+  return `${r} ${unit === 'reps' ? 'reps' : unit}`
+}

@@ -2,6 +2,7 @@
 
 Usage: python3 tests/e2e.py [base_url] [screenshot_dir]
 """
+import re
 import os
 import sys
 from urllib.parse import urlparse
@@ -361,6 +362,51 @@ def main():
         assert panel["x"] > box["x"] + box["width"] - 1, "player panel should sit beside the demo on desktop"
         dp.screenshot(path=f"{SHOTS}/d6-player.png")
         desk.close()
+
+        # 8. Projections with six weeks of history: squats climbing, a steady cut, two jump tests, reach set.
+        proj = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True,
+                                   color_scheme="dark", service_workers="block")
+        pp = proj.new_page()
+        pp.on("pageerror", lambda e: errors.append(str(e)))
+        pp.goto(BASE + "#/today")
+        expect(pp.get_by_text("Your week")).to_be_visible()
+        pp.evaluate("""async () => {
+          const DAY = 864e5, now = Date.now()
+          const db = await new Promise((ok, no) => { const r = indexedDB.open('hoops', 1); r.onsuccess = () => ok(r.result); r.onerror = no })
+          const put = (store, v) => new Promise((ok) => { const tx = db.transaction(store, 'readwrite'); tx.objectStore(store).put(v); tx.oncomplete = ok })
+          for (let i = 0; i < 18; i++) {
+            const at = now - (42 - i * 2.4) * DAY
+            const w = 225 + Math.round(i * 40 / 17 / 5) * 5
+            await put('sessions', { id: 'p' + i, workout: 'w-seed-a', workoutName: 'Workout A', startedAt: at, endedAt: at + 3600e3,
+              sets: [{ item: 'x', exercise: 'barbell-squat', set: 1, weight: w, amount: 5, unit: 'reps', at },
+                     { item: 'y', exercise: 'pull-ups', set: 1, weight: null, amount: 6 + Math.floor(i / 5), unit: 'reps', at }] })
+          }
+          const rows = await new Promise((ok) => { const r = db.transaction('kv').objectStore('kv').get('settings'); r.onsuccess = () => ok(r.result) })
+          const s = rows ? rows.value : {}
+          const metrics = []
+          for (let i = 0; i < 12; i++) metrics.push({ kind: 'bodyweight', value: 200 - i * 0.5, at: now - (28 - i * 2.4) * DAY })
+          metrics.push({ kind: 'vertical', value: 25, at: now - 40 * DAY }, { kind: 'vertical-run', value: 29, at: now - 40 * DAY })
+          await put('kv', { key: 'settings', value: { ...s, metrics, reach: 96, goals: [{ id: 'g1', kind: 'strength', value: 1.75 }, { id: 'g2', kind: 'bodyweight', value: 190 }] } })
+        }""")
+        pp.goto(BASE + "#/projections")
+        pp.reload()
+        expect(pp.get_by_role("heading", name="Projections")).to_be_visible()
+        expect(pp.locator(".proj-card", has_text="Strength for your size").locator(".proj-chart")).to_be_visible()
+        expect(pp.locator(".proj-card", has_text="Running vertical")).to_contain_text("Rough")
+        expect(pp.locator(".milestone", has_text="Squat 2× body weight")).to_contain_text(re.compile("Around|Not within"))
+        pp.wait_for_timeout(300)
+        pp.screenshot(path=f"{SHOTS}/09a-projections.png")
+        strength = pp.locator(".proj-card", has_text="Strength for your size")
+        strength.scroll_into_view_if_needed()
+        box = strength.locator(".proj-chart").bounding_box()
+        pp.mouse.click(box["x"] + box["width"] * 0.85, box["y"] + box["height"] * 0.5)
+        expect(strength.locator(".proj-tip")).to_contain_text("projected")
+        pp.screenshot(path=f"{SHOTS}/09b-projections-strength.png")
+        pp.locator(".proj-card", has_text="Running vertical").scroll_into_view_if_needed()
+        pp.screenshot(path=f"{SHOTS}/09c-projections-vertical.png")
+        pp.locator(".card", has_text="Milestones").last.scroll_into_view_if_needed()
+        pp.screenshot(path=f"{SHOTS}/09d-projections-milestones.png")
+        proj.close()
 
         demo_ok = page.evaluate("1")
         browser.close()

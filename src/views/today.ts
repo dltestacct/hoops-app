@@ -4,7 +4,7 @@
  */
 import { go, info, state } from '../app'
 import { LIBRARY } from '../catalog'
-import { BENCHES, benchValue, boardFor, milestones, targetProgress, type BenchId, type Milestone } from '../benchmarks'
+import { BENCHES, benchValue, boardFor, formatBench, milestones, targetProgress, type BenchId, type Milestone } from '../benchmarks'
 import { consistency, goalProgress, keyLifts, musclesThisWeek, strengthSeries, totalWorkouts, weekActivity, weekTargets } from '../dashboard'
 import { GROUPS, groupOf } from '../library'
 import { nextWorkout, planWeeks, programById, programProgress, schedule } from '../programs'
@@ -88,14 +88,7 @@ function sparkline(points: { at: number; value: number }[], label: string, W = 1
 
 
 
-/** Shows a benchmark value in its unit: "27 in", "1.6×", "192 lb", "2.5 a week". */
-function benchText(id: BenchId, v: number): string {
-  const unit = BENCHES[id].unit
-  if (unit === 'x') return `${v.toFixed(2).replace(/0$/, '')}×`
-  if (unit === '/wk') return `${Number.isInteger(v) ? v : v.toFixed(1)} a week`
-  if (unit === 'weight') return `${v} ${state.settings.units}`
-  return `${v} ${unit === 'reps' ? 'reps' : unit}`
-}
+const benchText = (id: BenchId, v: number) => formatBench(id, v, state.settings.units)
 
 async function saveSettings(patch: Partial<typeof state.settings>, repaint: () => void) {
   state.settings = { ...state.settings, ...patch }
@@ -163,7 +156,9 @@ function benchmarksCard(repaint: () => void) {
         h('span', { class: 'pbar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(p.pct * 100), 'aria-label': `${name} target` },
           h('span', { style: `width:${Math.round(p.pct * 100)}%` })))
     })),
-    h('button', { class: 'link-btn', onclick: () => addLiftTarget(repaint) }, '+ Lift target'),
+    h('div', { class: 'row between' },
+      h('button', { class: 'link-btn', onclick: () => addLiftTarget(repaint) }, '+ Lift target'),
+      h('a', { class: 'link-btn', href: '#/projections' }, 'See projections')),
   )
 }
 
@@ -182,7 +177,7 @@ async function addLiftTarget(repaint: () => void) {
 }
 
 function milestoneRow(x: Milestone) {
-  return h('li', { class: `milestone ${x.done ? 'done' : ''}` },
+  return h('li', { class: `milestone ${x.done ? 'earned' : ''}` },
     h('span', { class: 'ms-badge', 'aria-hidden': 'true' }, x.done ? icon('check') : String(Math.round(x.progress * 100))),
     h('span', { class: 'grow' }, h('strong', {}, x.title), h('small', {}, x.done ? 'Earned' : x.toGo)))
 }
@@ -202,6 +197,7 @@ function milestonesCard() {
       (['Rim', 'Strength', 'Fitness', 'Consistency'] as const).filter((g) => all.some((x) => x.group === g)).map((g) =>
         h('section', {}, h('h3', { class: 'level-head' }, g), h('ul', { class: 'ms-list' }, ...all.filter((x) => x.group === g).map(milestoneRow)))),
       [], { cancelLabel: 'Close' }) }, `See all ${all.length}`),
+    h('a', { class: 'link-btn', href: '#/projections' }, 'When will I get there?'),
   )
 }
 
