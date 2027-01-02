@@ -99,6 +99,8 @@ export interface Settings {
   height: string
   /** Standing reach in inches, for the rim milestones. */
   reach: number | null
+  /** Badge levels already celebrated ("workouts:2"), so the finish screen only shows new ones. */
+  badgesSeen: string[]
   goals: GoalTarget[]
   metrics: Metric[]
   /** The program you're on, if any. */
@@ -128,7 +130,7 @@ export const DEFAULT_SETUPS: Setup[] = [
   { id: 'home', name: 'Home', gear: ['band', 'anchor', 'wall', 'ab-wheel'] },
 ]
 
-export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90, setups: DEFAULT_SETUPS, setup: 'gym', inSeason: true, height: '', reach: null, goals: [], metrics: [], program: null, plays: true }
+export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90, setups: DEFAULT_SETUPS, setup: 'gym', inSeason: true, height: '', reach: null, badgesSeen: [], goals: [], metrics: [], program: null, plays: true }
 
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 

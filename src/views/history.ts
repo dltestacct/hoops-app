@@ -3,6 +3,7 @@ import { formatDuration, progressByExercise, type Progress, type Session } from 
 import { store } from '../store'
 import { confirmAction, dateLabel, h, header, fill, icon, swipeRow, toast, type SwipeAction } from '../ui'
 import { continueSession, setsLeft } from './play'
+import { celebrateNew } from './badges'
 
 /** A small line of the heaviest set per session. Drawn as SVG; colours come from CSS. */
 function sparkline(p: Progress) {
@@ -83,9 +84,13 @@ export function renderSession(root: HTMLElement, id: string) {
     byExercise.set(set.exercise, [...(byExercise.get(set.exercise) ?? []), set])
   }
   const unitWord = { reps: 'reps', sec: 's', yd: 'yd' } as const
+  // Right after finishing, any badge just earned shows here once.
+  const badgeSlot = h('div')
+  if (s.endedAt) void celebrateNew().then((card) => card && badgeSlot.replaceWith(card))
   fill(root, 
     header(s.workoutName, { back: '#/history' }),
     h('p', { class: 'meta pad' }, `${dateLabel(s.startedAt)}, ${s.endedAt ? formatDuration(s.endedAt - s.startedAt) : 'in progress'}, ${s.sets.length} sets`),
+    badgeSlot,
     (() => {
       const { left, total } = setsLeft(s)
       return s.endedAt != null && left > 0 && h('div', { class: 'card continue-card' },

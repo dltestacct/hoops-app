@@ -9,6 +9,7 @@ import { BENCHES, formatBench, type BenchId } from '../benchmarks'
 import { programById } from '../programs'
 import { etaFor, horizonFor, milestoneForecasts, projectAll, projectLift, type MilestoneForecast, type Point, type Projection } from '../projections'
 import { fill, h, header, icon } from '../ui'
+import { badgeLabel, medal, myBadges } from './badges'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const DAY = 864e5
@@ -122,7 +123,7 @@ export function renderProjections(root: HTMLElement) {
   const projections = projectAll(input)
   const forecasts = milestoneForecasts({ ...input, reach: s.reach })
   const upcoming = forecasts.filter((m) => m.status !== 'done').sort((a, b) => (a.eta ?? Infinity) - (b.eta ?? Infinity))
-  const earned = forecasts.filter((m) => m.status === 'done')
+  const allBadges = myBadges()
   const lifts = keyLifts(state.sessions, 4).map((id) => projectLift(state.sessions, id, info(id).name, s.plays && s.inSeason && isLower(id), horizon, now))
 
   fill(root,
@@ -163,13 +164,18 @@ export function renderProjections(root: HTMLElement) {
           table(p, horizon, now),
         ])
     })),
-    h('h2', { class: 'section' }, 'Milestones'),
+    h('h2', { class: 'section', id: 'badges' }, 'Badges'),
     h('section', { class: 'card' },
-      h('h2', { class: 'card-title sr-only' }, 'Milestones'),
-      h('p', { class: 'meta' }, 'One date each, from the same trends. Rim goals stay rough until you have 3 jump tests.'),
-      h('ul', { class: 'ms-list' }, ...upcoming.map(milestoneLine)),
-      earned.length > 0 && h('h3', { class: 'level-head' }, `Earned (${earned.length})`),
-      earned.length > 0 && h('ul', { class: 'ms-list' }, ...earned.map(milestoneLine))),
+      h('h3', { class: 'card-title' }, `${allBadges.reduce((n, b) => n + b.tier, 0)} earned`),
+      h('p', { class: 'meta' }, 'Weekly consistency counts, never daily streaks, so rest days never cost you a badge.'),
+      h('ul', { class: 'badge-shelf' }, ...allBadges.map((b) => h('li', { class: `shelf-item ${b.tier ? 'earned' : ''}` },
+        medal(b, 'lg'),
+        h('strong', {}, badgeLabel(b)),
+        h('small', {}, b.tier === b.tiers ? b.about : b.toGo))))),
+    upcoming.length > 0 && h('section', { class: 'card' },
+      h('h3', { class: 'card-title' }, "When you'll get there"),
+      h('p', { class: 'meta' }, 'One date each, from your trends. Rim goals stay rough until you have 3 jump tests.'),
+      h('ul', { class: 'ms-list' }, ...upcoming.map(milestoneLine))),
     h('p', { class: 'meta pad' }, 'How this works: lifts and reps rise quickly at first and then slower, capped at 2% a week and halved for squats in season. Body weight follows your last four weeks. A rough vertical range uses research averages of about 5–9% over 10+ weeks of jump training.'),
   )
 }

@@ -4,7 +4,8 @@
  */
 import { go, info, state } from '../app'
 import { LIBRARY } from '../catalog'
-import { BENCHES, benchValue, boardFor, formatBench, latestBodyweight, milestones, targetProgress, type BenchId, type Milestone } from '../benchmarks'
+import { BENCHES, benchValue, boardFor, formatBench, latestBodyweight, targetProgress, type BenchId } from '../benchmarks'
+import { badgeLabel, badgeRow, medal, myBadges, nextUp } from './badges'
 import { consistency, goalProgress, keyLifts, musclesThisWeek, strengthSeries, totalWorkouts, weekActivity, weekTargets } from '../dashboard'
 import { GROUPS, groupOf } from '../library'
 import { nextWorkout, planWeeks, programById, programProgress, schedule } from '../programs'
@@ -176,28 +177,17 @@ async function addLiftTarget(repaint: () => void) {
   await saveSettings({ goals: [...state.settings.goals, { id: uid('g'), kind: 'lift', exercise: lift.value, value: v }] }, repaint)
 }
 
-function milestoneRow(x: Milestone) {
-  return h('li', { class: `milestone ${x.done ? 'earned' : ''}` },
-    h('span', { class: 'ms-badge', 'aria-hidden': 'true' }, x.done ? icon('check') : String(Math.round(x.progress * 100))),
-    h('span', { class: 'grow' }, h('strong', {}, x.title), h('small', {}, x.done ? 'Earned' : x.toGo)))
-}
-
-/** Preset goals that unlock by themselves: the next few, then everything in a sheet. */
-function milestonesCard() {
-  const s = state.settings
-  const all = milestones({ plays: s.plays, reach: s.reach, sessions: state.sessions, metrics: s.metrics })
-  const earned = all.filter((x) => x.done)
-  // The next one up in each area (the easiest not yet earned), rim goals first.
-  const next = (['Rim', 'Strength', 'Fitness', 'Consistency'] as const)
-    .map((g) => all.find((x) => x.group === g && !x.done)).filter((x): x is Milestone => !!x).slice(0, 3)
+/** Badges: how many you've earned, your latest, and the next few to go for. */
+function badgesCard() {
+  const all = myBadges()
+  const earned = all.filter((b) => b.tier > 0)
+  const levels = all.reduce((n, b) => n + b.tier, 0)
   return h('section', { class: 'widget-card' },
-    h('div', { class: 'row between' }, h('h2', { class: 'card-title' }, 'Milestones'), h('span', { class: 'meta' }, `${earned.length} of ${all.length}`)),
-    h('ul', { class: 'ms-list' }, ...next.map(milestoneRow)),
-    h('button', { class: 'link-btn', onclick: () => void sheet('Milestones',
-      (['Rim', 'Strength', 'Fitness', 'Consistency'] as const).filter((g) => all.some((x) => x.group === g)).map((g) =>
-        h('section', {}, h('h3', { class: 'level-head' }, g), h('ul', { class: 'ms-list' }, ...all.filter((x) => x.group === g).map(milestoneRow)))),
-      [], { cancelLabel: 'Close' }) }, `See all ${all.length}`),
-    h('a', { class: 'link-btn', href: '#/projections' }, 'When will I get there?'),
+    h('div', { class: 'row between' }, h('h2', { class: 'card-title' }, 'Badges'), h('span', { class: 'meta' }, `${levels} earned`)),
+    earned.length > 0 && h('div', { class: 'medal-row', 'aria-label': `Earned: ${earned.map((b) => badgeLabel(b)).join(', ')}` }, ...earned.slice(0, 6).map((b) => medal(b))),
+    h('h3', { class: 'label' }, 'Next up'),
+    h('ul', { class: 'badge-list' }, ...nextUp(all).map(badgeRow)),
+    h('a', { class: 'link-btn', href: '#/projections' }, 'All badges and dates'),
   )
 }
 
@@ -355,7 +345,7 @@ function todayLine(): { title: string; sub?: string } {
 
 /** Swipeable stat cards (a grid on desktop), announced as a carousel with labelled dots. */
 function statCards(repaint: () => void) {
-  const cards = [weekCard(), ...(state.settings.program ? [programWidget()] : []), benchmarksCard(repaint), milestonesCard(), strengthCard(), targetsCard(), musclesCard()]
+  const cards = [weekCard(), ...(state.settings.program ? [programWidget()] : []), benchmarksCard(repaint), badgesCard(), strengthCard(), targetsCard(), musclesCard()]
   const titles = cards.map((c) => c.querySelector('h2')?.textContent ?? 'Stats')
   cards.forEach((c, i) => {
     c.setAttribute('role', 'group')

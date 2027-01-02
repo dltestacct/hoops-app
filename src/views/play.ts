@@ -3,6 +3,7 @@ import { mountDemo, type Demo } from '../demo'
 import { buildSteps, formatClock, formatDuration, formatTarget, lastSets, targetNumber, type Metric, type Session, type SetLog, type Step, type Workout } from '../model'
 import { project, projectionLabel } from '../progress'
 import { latestBodyweight } from '../benchmarks'
+import { celebrateNew } from './badges'
 import { store } from '../store'
 import { confirmAction, h, icon, numberInput, readNumber, sheet, toast, fill, refill } from '../ui'
 import { libraryExercise } from '../catalog'
@@ -379,6 +380,8 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
     const inProgram = !!(a && p && live.workout.startsWith(`prog:${a.id}:`))
     const prog = inProgram ? programProgress(a!, state.sessions) : null
     const unsaved = !live.workout.startsWith('prog:') && !state.workouts.some((w) => w.id === live.workout)
+    const badgeSlot = h('div')
+    void celebrateNew().then((card) => card && badgeSlot.replaceWith(card))
     refill(panel,
       h('div', { class: 'done' },
         icon('check'),
@@ -389,6 +392,7 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
           h('div', { class: 'pbar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': prog.total, 'aria-valuenow': prog.done, 'aria-label': 'Program progress' },
             h('span', { style: `width:${Math.round(prog.pct * 100)}%` })),
           h('p', { class: 'meta' }, prog.complete ? 'Program complete. Retest and pick your next one.' : `${prog.done} of ${prog.total} workouts done`)),
+        badgeSlot,
         live.workoutName === 'Test day' && testResults(),
         unsaved && h('button', { class: 'btn', onclick: saveAsWorkout }, icon('plus'), 'Save as a workout'),
         h('a', { class: 'btn primary huge', href: `#/session/${live.id}` }, 'See summary'),
