@@ -103,7 +103,7 @@ export function trapFocus(panel: HTMLElement, onEscape: () => void): () => void 
 }
 
 /** A bottom sheet (a centered dialog on desktop). Resolves with the button pressed, or null when dismissed. */
-export function sheet(title: string, body: Child | Child[], actions: { label: string; value: string; kind?: 'primary' | 'danger' | 'muted' }[], opts: { focusField?: boolean } = {}): Promise<string | null> {
+export function sheet(title: string, body: Child | Child[], actions: { label: string; value: string; kind?: 'primary' | 'danger' | 'muted' }[], opts: { focusField?: boolean; cancelLabel?: string } = {}): Promise<string | null> {
   return new Promise((resolve) => {
     let release = () => {}
     const close = (value: string | null) => {
@@ -116,7 +116,7 @@ export function sheet(title: string, body: Child | Child[], actions: { label: st
       h('div', { class: 'sheet-body' }, body),
       h('div', { class: 'sheet-actions' },
         ...actions.map((a) => h('button', { class: `btn ${a.kind ?? ''}`, onclick: () => close(a.value) }, a.label)),
-        h('button', { class: 'btn ghost', onclick: () => close(null) }, 'Cancel'),
+        h('button', { class: 'btn ghost', onclick: () => close(null) }, opts.cancelLabel ?? 'Cancel'),
       ),
     )
     const backdrop = h('div', { class: 'backdrop', onclick: (e: Event) => e.target === backdrop && close(null) }, panel)

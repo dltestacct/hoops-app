@@ -1,6 +1,6 @@
 import { go, info, onLeave, state } from '../app'
 import { mountDemo, type Demo } from '../demo'
-import { buildSteps, formatClock, formatDuration, formatTarget, lastSets, targetNumber, type Session, type SetLog, type Step, type Workout } from '../model'
+import { buildSteps, formatClock, formatDuration, formatTarget, lastSets, targetNumber, type Metric, type Session, type SetLog, type Step, type Workout } from '../model'
 import { project, projectionLabel } from '../progress'
 import { store } from '../store'
 import { confirmAction, h, icon, numberInput, readNumber, sheet, toast, fill, refill } from '../ui'
@@ -329,11 +329,34 @@ export function renderPlay(root: HTMLElement, sessionId: string) {
           h('div', { class: 'pbar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': prog.total, 'aria-valuenow': prog.done, 'aria-label': 'Program progress' },
             h('span', { style: `width:${Math.round(prog.pct * 100)}%` })),
           h('p', { class: 'meta' }, prog.complete ? 'Program complete. Retest and pick your next one.' : `${prog.done} of ${prog.total} workouts done`)),
+        live.workoutName === 'Test day' && testResults(),
         unsaved && h('button', { class: 'btn', onclick: saveAsWorkout }, icon('plus'), 'Save as a workout'),
         h('a', { class: 'btn primary huge', href: `#/session/${live.id}` }, 'See summary'),
         h('button', { class: 'btn ghost', onclick: undoLast }, 'Undo last set'),
       ),
     )
+  }
+
+  /** After a test day: log the jumps and body weight so the Benchmarks board on Home fills in. */
+  function testResults() {
+    const plays = state.settings.plays
+    const fields = ([
+      plays && ['vertical', 'Standing vertical (in)', '24'],
+      plays && ['vertical-run', 'Running vertical (in)', '28'],
+      ['bodyweight', `Body weight (${state.settings.units})`, '190'],
+    ].filter(Boolean) as [Metric['kind'], string, string][]).map(([kind, label, ph]) => ({ kind, input: numberInput({ placeholder: ph, 'aria-label': label }), label }))
+    const box = h('div', { class: 'card test-results' },
+      h('h3', { class: 'card-title' }, 'Log your test results'),
+      ...fields.map((f) => h('label', { class: 'field' }, h('span', {}, f.label), f.input)),
+      h('button', { class: 'btn primary', onclick: async () => {
+        const at = Date.now()
+        const added = fields.flatMap((f) => { const v = readNumber(f.input); return v != null && v > 0 ? [{ kind: f.kind, value: v, at }] : [] })
+        if (!added.length) return toast('Enter at least one result')
+        state.settings = { ...state.settings, metrics: [...state.settings.metrics, ...added] }
+        await store.saveSettings(state.settings)
+        refill(box, h('p', { class: 'meta' }, 'Saved to your Benchmarks on Home.'))
+      } }, 'Save results'))
+    return box
   }
 
   async function undoLast() {

@@ -4,10 +4,11 @@
  */
 import { go, info, state } from '../app'
 import { LIBRARY } from '../catalog'
+import { BENCHES, benchValue, boardFor, milestones, targetProgress, type BenchId, type Milestone } from '../benchmarks'
 import { consistency, goalProgress, keyLifts, musclesThisWeek, strengthSeries, totalWorkouts, weekActivity, weekTargets } from '../dashboard'
 import { GROUPS, groupOf } from '../library'
 import { nextWorkout, planWeeks, programById, programProgress, schedule } from '../programs'
-import { DAY_NAMES, buildSteps, uid, workoutsForDay, type GoalTarget, type Session, type Workout } from '../model'
+import { DAY_NAMES, buildSteps, uid, workoutsForDay, type Metric, type Session, type Workout } from '../model'
 import { roleOf } from '../prescribe'
 import { projectionLabel } from '../progress'
 import { store } from '../store'
@@ -87,62 +88,120 @@ function sparkline(points: { at: number; value: number }[], label: string, W = 1
 
 
 
-const GOAL_KIND: Record<GoalTarget['kind'], string> = { lift: 'Lift', vertical: 'Vertical jump', bodyweight: 'Body weight' }
+/** Shows a benchmark value in its unit: "27 in", "1.6×", "192 lb", "2.5 a week". */
+function benchText(id: BenchId, v: number): string {
+  const unit = BENCHES[id].unit
+  if (unit === 'x') return `${v.toFixed(2).replace(/0$/, '')}×`
+  if (unit === '/wk') return `${Number.isInteger(v) ? v : v.toFixed(1)} a week`
+  if (unit === 'weight') return `${v} ${state.settings.units}`
+  return `${v} ${unit === 'reps' ? 'reps' : unit}`
+}
 
-function goalsWidget(repaint: () => void) {
+async function saveSettings(patch: Partial<typeof state.settings>, repaint: () => void) {
+  state.settings = { ...state.settings, ...patch }
+  await store.saveSettings(state.settings)
+  repaint()
+}
+
+/** Log a result or set a target for one benchmark. */
+async function editBench(id: BenchId, repaint: () => void) {
+  const b = BENCHES[id]
   const s = state.settings
-  const unitOf = (g: GoalTarget) => (g.kind === 'vertical' ? 'in' : s.units)
-  const save = async (patch: Partial<typeof s>) => {
-    state.settings = { ...state.settings, ...patch }
-    await store.saveSettings(state.settings)
-    repaint()
-  }
-  const logMetric = async (kind: 'vertical' | 'bodyweight') => {
-    const input = numberInput({ placeholder: kind === 'vertical' ? '28' : '190', 'aria-label': kind === 'vertical' ? 'Vertical jump in inches' : `Body weight in ${s.units}` })
-    const ok = await sheet(kind === 'vertical' ? 'Log vertical jump' : 'Log body weight', h('label', {}, h('span', {}, kind === 'vertical' ? 'Inches' : s.units), input), [{ label: 'Save', value: 'save', kind: 'primary' }])
-    const v = ok === 'save' ? readNumber(input) : null
-    if (v == null) return
-    await save({ metrics: [...state.settings.metrics, { kind, value: v, at: Date.now() }] })
-    toast('Logged')
-  }
-  const addGoal = async () => {
-    const kind = h('select', { 'aria-label': 'Goal type' }, ...Object.entries(GOAL_KIND).map(([k, label]) => h('option', { value: k }, label)))
-    const mains = LIBRARY.filter((e) => roleOf(e.id) === 'main').sort((a, b) => a.name.localeCompare(b.name))
-    const lift = h('select', { 'aria-label': 'Lift' }, ...mains.map((e) => h('option', { value: e.id }, e.name)))
-    lift.value = keyLifts(state.sessions)[0] ?? 'barbell-squat'
-    const liftField = h('label', {}, h('span', {}, 'Lift (the goal is your best single rep, estimated from your sets)'), lift)
-    const value = numberInput({ placeholder: '315', 'aria-label': 'Target' })
-    kind.addEventListener('change', () => { liftField.hidden = kind.value !== 'lift' })
-    const ok = await sheet('New goal', [h('label', {}, h('span', {}, 'Type'), kind), liftField, h('label', {}, h('span', {}, 'Target'), value)], [{ label: 'Add goal', value: 'add', kind: 'primary' }])
-    const v = ok === 'add' ? readNumber(value) : null
-    if (v == null) return
-    const goal: GoalTarget = { id: uid('g'), kind: kind.value as GoalTarget['kind'], value: v, exercise: kind.value === 'lift' ? lift.value : undefined }
-    await save({ goals: [...state.settings.goals, goal] })
-  }
-  const removeGoal = async (g: GoalTarget) => {
-    const before = state.settings.goals
-    await save({ goals: before.filter((x) => x.id !== g.id) })
-    toast('Goal removed', { label: 'Undo', run: () => void save({ goals: before }) })
-  }
+  const goal = s.goals.find((g) => g.kind === id)
+  const unitWord = b.unit === 'weight' ? s.units : b.unit === 'x' ? '× body weight' : b.unit === '/wk' ? 'a week' : b.unit
+  const result = b.logged ? numberInput({ 'aria-label': `Today's ${b.label.toLowerCase()} in ${unitWord}`, placeholder: id === 'bodyweight' ? '190' : '28' }) : null
+  const target = numberInput({ value: goal ? String(goal.value) : '', 'aria-label': `Target in ${unitWord}`, placeholder: id === 'strength' ? '1.5' : id === 'bodyweight' ? '185' : '30' })
+  const answer = await sheet(b.label, [
+    h('p', { class: 'meta' }, b.how),
+    result && h('label', {}, h('span', {}, `Today's result (${unitWord})`), result),
+    h('label', {}, h('span', {}, `Target (${unitWord}, optional)`), target),
+  ], [{ label: 'Save', value: 'save', kind: 'primary' }])
+  if (answer !== 'save') return
+  const value = result ? readNumber(result) : null
+  const t = readNumber(target)
+  const goals = s.goals.filter((g) => g.kind !== id)
+  if (t != null && t > 0) goals.push({ id: goal?.id ?? uid('g'), kind: id, value: t })
+  await saveSettings({ goals, metrics: value != null && b.logged ? [...s.metrics, { kind: id as Metric['kind'], value, at: Date.now() }] : s.metrics }, repaint)
+  toast(value != null ? 'Logged' : 'Saved')
+}
 
-  return h('section', { class: 'card widget' },
-    h('div', { class: 'row between' }, h('h2', { class: 'card-title' }, 'Goals'),
-      h('button', { class: 'btn ghost small-btn', onclick: addGoal }, icon('plus'), 'Goal')),
-    s.goals.length === 0 && h('p', { class: 'meta' }, 'Add a goal: a lift like squat 315, your vertical jump, or body weight.'),
-    ...s.goals.map((g) => {
+/** The fixed set of tests with your best, the change since your first, and an optional target. */
+function benchmarksCard(repaint: () => void) {
+  const s = state.settings
+  const liftGoals = s.goals.filter((g) => g.kind === 'lift')
+  return h('section', { class: 'widget-card' },
+    h('h2', { class: 'card-title' }, 'Benchmarks'),
+    h('p', { class: 'meta' }, s.plays ? 'Test days fill these in. Tap one to log a result or set a target.' : 'Tap one to log a result or set a target.'),
+    h('ul', { class: 'bench-list' }, ...boardFor(s.plays).map((id) => {
+      const b = BENCHES[id]
+      const v = benchValue(id, state.sessions, s.metrics)
+      const goal = s.goals.find((g) => g.kind === id)
+      const change = v.current != null && v.first != null ? v.current - v.first : 0
+      const better = b.higherIsBetter ? change > 0 : change < 0
+      const pct = goal ? targetProgress(v, goal.value, b.higherIsBetter) : 0
+      return h('li', {}, h('button', { class: 'bench-row', onclick: () => editBench(id, repaint) },
+        h('span', { class: 'bench-top' },
+          h('span', { class: 'bench-name' }, b.label),
+          h('span', { class: 'bench-num' }, v.current == null ? '—' : benchText(id, v.current))),
+        h('small', { class: 'meta' },
+          v.current == null ? (v.detail ?? (b.logged ? 'Tap to log your first result' : 'Shows up once you log it in a workout'))
+            : [change && better ? `${change > 0 ? '+' : '−'}${benchText(id, Math.abs(Math.round(change * 100) / 100))} since first` : '', v.detail, goal && `Target ${benchText(id, goal.value)}`].filter(Boolean).join(' · ')),
+        goal && h('span', { class: 'pbar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(pct * 100), 'aria-label': `${b.label} target` },
+          h('span', { style: `width:${Math.round(pct * 100)}%` }))))
+    })),
+    liftGoals.length > 0 && h('ul', { class: 'bench-list' }, ...liftGoals.map((g) => {
       const p = goalProgress(g, state.sessions, s.metrics)
-      const name = g.kind === 'lift' ? info(g.exercise ?? '').name : GOAL_KIND[g.kind]
-      return h('div', { class: 'goal-row' },
-        h('div', { class: 'row between' },
-          h('strong', {}, `${name} · ${g.value} ${unitOf(g)}${g.kind === 'vertical' && s.height ? ` at ${s.height}` : ''}`),
-          h('span', { class: 'meta' }, p.current == null ? 'No data yet' : p.done ? 'Done ✓' : `${p.current} ${unitOf(g)} now`)),
-        h('div', { class: 'pbar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(p.pct * 100), 'aria-label': `${name} goal` },
-          h('span', { style: `width:${Math.round(p.pct * 100)}%` })),
-        h('div', { class: 'row' },
-          g.kind !== 'lift' && h('button', { class: 'link-btn', onclick: () => logMetric(g.kind as 'vertical' | 'bodyweight') }, g.kind === 'vertical' ? 'Log a jump' : 'Log weight'),
-          h('button', { class: 'link-btn', onclick: () => removeGoal(g) }, 'Remove')),
-      )
-    }),
+      const name = info(g.exercise ?? '').name
+      return h('li', { class: 'bench-row static' },
+        h('span', { class: 'bench-top' }, h('span', { class: 'bench-name' }, `${name} · ${g.value} ${s.units}`),
+          h('button', { class: 'link-btn', onclick: () => {
+            const before = s.goals
+            void saveSettings({ goals: before.filter((x) => x.id !== g.id) }, repaint)
+            toast('Target removed', { label: 'Undo', run: () => void saveSettings({ goals: before }, repaint) })
+          } }, 'Remove')),
+        h('small', { class: 'meta' }, p.current == null ? 'No sets logged yet' : p.done ? 'Done ✓' : `${p.current} ${s.units} now`),
+        h('span', { class: 'pbar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(p.pct * 100), 'aria-label': `${name} target` },
+          h('span', { style: `width:${Math.round(p.pct * 100)}%` })))
+    })),
+    h('button', { class: 'link-btn', onclick: () => addLiftTarget(repaint) }, '+ Lift target'),
+  )
+}
+
+async function addLiftTarget(repaint: () => void) {
+  const mains = LIBRARY.filter((e) => roleOf(e.id) === 'main').sort((a, b) => a.name.localeCompare(b.name))
+  const lift = h('select', { 'aria-label': 'Lift' }, ...mains.map((e) => h('option', { value: e.id }, e.name)))
+  lift.value = keyLifts(state.sessions)[0] ?? 'barbell-squat'
+  const value = numberInput({ placeholder: '315', 'aria-label': `Target in ${state.settings.units}` })
+  const ok = await sheet('Lift target', [
+    h('label', {}, h('span', {}, 'Lift'), lift),
+    h('label', {}, h('span', {}, `Best single rep (${state.settings.units}), estimated from your sets`), value),
+  ], [{ label: 'Add target', value: 'add', kind: 'primary' }])
+  const v = ok === 'add' ? readNumber(value) : null
+  if (v == null) return
+  await saveSettings({ goals: [...state.settings.goals, { id: uid('g'), kind: 'lift', exercise: lift.value, value: v }] }, repaint)
+}
+
+function milestoneRow(x: Milestone) {
+  return h('li', { class: `milestone ${x.done ? 'done' : ''}` },
+    h('span', { class: 'ms-badge', 'aria-hidden': 'true' }, x.done ? icon('check') : String(Math.round(x.progress * 100))),
+    h('span', { class: 'grow' }, h('strong', {}, x.title), h('small', {}, x.done ? 'Earned' : x.toGo)))
+}
+
+/** Preset goals that unlock by themselves: the next few, then everything in a sheet. */
+function milestonesCard() {
+  const s = state.settings
+  const all = milestones({ plays: s.plays, reach: s.reach, sessions: state.sessions, metrics: s.metrics })
+  const earned = all.filter((x) => x.done)
+  // The next one up in each area (the easiest not yet earned), rim goals first.
+  const next = (['Rim', 'Strength', 'Fitness', 'Consistency'] as const)
+    .map((g) => all.find((x) => x.group === g && !x.done)).filter((x): x is Milestone => !!x).slice(0, 3)
+  return h('section', { class: 'widget-card' },
+    h('div', { class: 'row between' }, h('h2', { class: 'card-title' }, 'Milestones'), h('span', { class: 'meta' }, `${earned.length} of ${all.length}`)),
+    h('ul', { class: 'ms-list' }, ...next.map(milestoneRow)),
+    h('button', { class: 'link-btn', onclick: () => void sheet('Milestones',
+      (['Rim', 'Strength', 'Fitness', 'Consistency'] as const).filter((g) => all.some((x) => x.group === g)).map((g) =>
+        h('section', {}, h('h3', { class: 'level-head' }, g), h('ul', { class: 'ms-list' }, ...all.filter((x) => x.group === g).map(milestoneRow)))),
+      [], { cancelLabel: 'Close' }) }, `See all ${all.length}`),
   )
 }
 
@@ -282,12 +341,6 @@ function musclesCard() {
   )
 }
 
-function goalsCard(repaint: () => void) {
-  const card = goalsWidget(repaint)
-  card.classList.remove('card', 'widget')
-  card.classList.add('widget-card')
-  return card
-}
 
 /** The line under the date: what today is for you. */
 function todayLine(): { title: string; sub?: string } {
@@ -306,7 +359,7 @@ function todayLine(): { title: string; sub?: string } {
 
 /** Swipeable stat cards (a grid on desktop), announced as a carousel with labelled dots. */
 function statCards(repaint: () => void) {
-  const cards = [weekCard(), ...(state.settings.program ? [programWidget()] : []), goalsCard(repaint), strengthCard(), targetsCard(), musclesCard()]
+  const cards = [weekCard(), ...(state.settings.program ? [programWidget()] : []), benchmarksCard(repaint), milestonesCard(), strengthCard(), targetsCard(), musclesCard()]
   const titles = cards.map((c) => c.querySelector('h2')?.textContent ?? 'Stats')
   cards.forEach((c, i) => {
     c.setAttribute('role', 'group')

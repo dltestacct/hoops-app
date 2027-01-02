@@ -33,6 +33,11 @@ export function renderSettings(root: HTMLElement) {
 
   const height = h('input', { value: s.height, placeholder: `6'1"`, 'aria-label': 'Height', class: 'small', autocomplete: 'off' })
   height.addEventListener('change', () => void save({ height: height.value.trim() }))
+  const reach = h('input', { value: s.reach ? String(s.reach) : '', placeholder: '96', 'aria-label': 'Standing reach in inches', class: 'small', inputmode: 'decimal', autocomplete: 'off' })
+  reach.addEventListener('change', () => {
+    const v = Number(reach.value.trim().replace(',', '.'))
+    void save({ reach: v > 48 && v < 130 ? v : null })
+  })
 
   const download = async () => {
     const backup = await store.exportBackup()
@@ -89,7 +94,8 @@ export function renderSettings(root: HTMLElement) {
       h('label', { class: 'setting' }, h('span', {}, 'Rest for new exercises (seconds)'), rest),
       s.plays && segmented('Basketball season', s.inSeason ? 'in' : 'off', [['in', 'In season'], ['off', 'Off season']], (v) => void save({ inSeason: v === 'in' })),
       s.plays && h('p', { class: 'meta' }, 'In season, lower-body lifts go up 5 lb at a time instead of 10, and targets stop a rep or two short of failure.'),
-      h('label', { class: 'setting' }, h('span', {}, 'Height (shown with your vertical jump goal)'), height),
+      h('label', { class: 'setting' }, h('span', {}, 'Height'), height),
+      s.plays && h('label', { class: 'setting' }, h('span', {}, 'Standing reach, inches (flat-footed, one arm up; for the rim milestones)'), reach),
     ),
     h('section', { class: 'card' },
       h('h2', { class: 'card-title' }, 'Your data'),

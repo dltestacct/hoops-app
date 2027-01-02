@@ -72,15 +72,16 @@ export interface Setup {
 /** A goal on the dashboard: a lift (estimated one-rep max), vertical jump in inches, or body weight. */
 export interface GoalTarget {
   id: string
-  kind: 'lift' | 'vertical' | 'bodyweight'
+  /** A lift (estimated one-rep max) or a benchmark on the board. */
+  kind: 'lift' | 'vertical' | 'vertical-run' | 'bodyweight' | 'strength' | 'consistency' | 'pushups' | 'balance'
   /** For a lift: the exercise id. */
   exercise?: string
   value: number
 }
 
-/** A measurement you log yourself: vertical jump (inches) or body weight. */
+/** A measurement you log yourself: standing or running vertical jump (inches), or body weight. */
 export interface Metric {
-  kind: 'vertical' | 'bodyweight'
+  kind: 'vertical' | 'vertical-run' | 'bodyweight'
   value: number
   at: number
 }
@@ -96,6 +97,8 @@ export interface Settings {
   inSeason: boolean
   /** Height as typed, for the profile: 6'1". */
   height: string
+  /** Standing reach in inches, for the rim milestones. */
+  reach: number | null
   goals: GoalTarget[]
   metrics: Metric[]
   /** The program you're on, if any. */
@@ -125,7 +128,7 @@ export const DEFAULT_SETUPS: Setup[] = [
   { id: 'home', name: 'Home', gear: ['band', 'anchor', 'wall', 'ab-wheel'] },
 ]
 
-export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90, setups: DEFAULT_SETUPS, setup: 'gym', inSeason: true, height: '', goals: [], metrics: [], program: null, plays: true }
+export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90, setups: DEFAULT_SETUPS, setup: 'gym', inSeason: true, height: '', reach: null, goals: [], metrics: [], program: null, plays: true }
 
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
