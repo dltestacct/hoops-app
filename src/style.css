@@ -689,7 +689,8 @@ textarea.autogrow { resize: none; overflow: hidden; min-height: 64px; }
 /* Swipe-to-reveal rows. */
 .swipe-row { position: relative; overflow: hidden; border-radius: var(--radius); }
 .swipe-face { position: relative; z-index: 1; background: var(--ground); touch-action: pan-y; }
-.swipe-actions { position: absolute; inset: 0 0 0 auto; display: flex; }
+.swipe-actions { position: absolute; inset: 0 0 0 auto; display: flex; visibility: hidden; }
+.swipe-row.open .swipe-actions, .swipe-row.dragging .swipe-actions { visibility: visible; }
 .swipe-btn { width: 76px; border: 0; display: grid; place-content: center; justify-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #fff; background: var(--raised-2); cursor: pointer; }
 .swipe-btn .icon { width: 20px; height: 20px; }
 .swipe-btn.edit { background: var(--info); color: #0d1622; }

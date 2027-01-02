@@ -176,8 +176,8 @@ export interface SwipeAction { label: string; icon: string; kind?: 'danger' | 'e
 let openSwipe: HTMLElement | null = null
 
 /**
- * A list row you swipe left to reveal actions (like Mail): Edit, Delete. The actions are real buttons, so they also
- * work from the keyboard or a screen reader: focusing one slides the row open.
+ * A list row you swipe left to reveal actions (like Mail): Edit, Delete. The tray stays hidden until you swipe, so
+ * the same actions also live on the detail screens (the editor, the session page) for keyboard and screen readers.
  */
 export function swipeRow(content: HTMLElement, actions: SwipeAction[]) {
   const width = actions.length * 76
@@ -204,6 +204,7 @@ export function swipeRow(content: HTMLElement, actions: SwipeAction[]) {
       decided = true
       if (Math.abs(my) > Math.abs(mx)) { dragging = false; return }
       face.setPointerCapture(e.pointerId)
+      row.classList.add('dragging')
     }
     dx = mx
     set(Math.min(0, Math.max(-width - 24, base + dx)), false)
@@ -211,6 +212,7 @@ export function swipeRow(content: HTMLElement, actions: SwipeAction[]) {
   const end = () => {
     if (!dragging) return
     dragging = false
+    row.classList.remove('dragging')
     if (!decided) return
     if (base + dx < -width / 2) open(); else close()
   }
@@ -220,6 +222,5 @@ export function swipeRow(content: HTMLElement, actions: SwipeAction[]) {
   face.addEventListener('click', (e) => {
     if (decided || row.classList.contains('open')) { e.preventDefault(); e.stopPropagation(); if (!decided) close(); decided = false }
   }, true)
-  tray.addEventListener('focusin', open)
   return row
 }
