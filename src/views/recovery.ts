@@ -37,7 +37,7 @@ export function renderRecovery(root: HTMLElement, id: string) {
     clearInterval(timer)
     const rounds = s!.recovery ?? []
     refill(body,
-      h('p', { class: 'meta' }, rounds.length ? 'Tap the next one when you move on.' : 'Nice work. Pick where you are, and it times the round.'),
+      h('p', { class: 'meta' }, rounds.length ? 'Tap the next one when you move on.' : 'Nice work. Pick one, then tap how long you stayed in.'),
       rounds.length > 0 && h('ol', { class: 'rounds' }, ...rounds.map((r, i) => h('li', {},
         h('span', { class: `dot kind-${r.kind}` }), h('span', { class: 'grow' }, `${RECOVERY[r.kind].label} · ${r.minutes} min`),
         h('button', { class: 'icon-btn', 'aria-label': `Remove ${RECOVERY[r.kind].label} round ${i + 1}`, onclick: async () => {
@@ -52,10 +52,32 @@ export function renderRecovery(root: HTMLElement, id: string) {
     )
   }
 
+  /** Cold plunges run short, so they get shorter presets. */
+  const presets = (kind: RecoveryKind) => (kind === 'cold' ? [1, 2, 3, 5] : [5, 10, 15])
+
+  // Pick a preset, type your own minutes, or time it.
   function run(kind: RecoveryKind) {
+    const typed = numberInput({ placeholder: kind === 'cold' ? '4' : '20', 'aria-label': `Custom minutes for ${RECOVERY[kind].label}` })
+    refill(body,
+      h('div', { class: 'recovery-pick' },
+        h('p', { class: 'hold-phase' }, RECOVERY[kind].label),
+        h('p', { class: 'meta' }, 'How long?'),
+        h('div', { class: 'preset-row' }, ...presets(kind).map((m) =>
+          h('button', { class: 'preset-btn', onclick: () => void add(kind, m) }, h('strong', {}, String(m)), h('span', {}, 'min')))),
+        h('label', { class: 'field' }, h('span', {}, 'Custom (minutes)'), h('div', { class: 'row' }, typed,
+          h('button', { class: 'btn', onclick: () => {
+            const m = readNumber(typed)
+            if (!m || m > 120) return toast('Enter the minutes, for example 20.')
+            void add(kind, Math.round(m))
+          } }, 'Save'))),
+        h('button', { class: 'btn ghost', onclick: () => time(kind) }, icon('play'), 'Time it instead'),
+        h('button', { class: 'btn ghost', onclick: paint }, 'Cancel')),
+    )
+  }
+
+  function time(kind: RecoveryKind) {
     const start = Date.now()
     const clock = h('p', { class: 'clock' }, '0:00')
-    const typed = numberInput({ placeholder: '15', 'aria-label': 'Minutes' })
     timer = window.setInterval(() => { clock.textContent = formatClock((Date.now() - start) / 1000) }, 500)
     refill(body,
       h('div', { class: 'recovery-timer' },
@@ -63,13 +85,6 @@ export function renderRecovery(root: HTMLElement, id: string) {
         clock,
         h('button', { class: 'btn primary huge', onclick: () => void add(kind, Math.max(1, Math.round((Date.now() - start) / 60e3))) }, icon('check'), 'Done, save it'),
         h('button', { class: 'btn ghost', onclick: paint }, 'Cancel')),
-      h('details', { class: 'card' }, h('summary', {}, 'Phone stayed in the locker? Enter the minutes'),
-        h('label', { class: 'field' }, h('span', {}, 'Minutes'), typed),
-        h('button', { class: 'btn', onclick: () => {
-          const m = readNumber(typed)
-          if (!m || m > 120) return toast('Enter the minutes, for example 15.')
-          void add(kind, Math.round(m))
-        } }, 'Save')),
     )
   }
 

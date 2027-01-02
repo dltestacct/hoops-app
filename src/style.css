@@ -744,3 +744,11 @@ textarea.autogrow { resize: none; overflow: hidden; min-height: 64px; }
 .recovery-timer .btn { width: 100%; }
 .recovery-card { display: grid; gap: 8px; }
 .recovery-card p { margin: 0; }
+.recovery-pick { display: grid; gap: 10px; }
+.recovery-pick .hold-phase, .recovery-pick > .meta { text-align: center; margin: 0; }
+.preset-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 8px; }
+.preset-btn { min-height: 72px; border-radius: 14px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); cursor: pointer; display: grid; place-content: center; gap: 2px; font: inherit; }
+.preset-btn strong { font-family: var(--num); font-size: 28px; line-height: 1; }
+.preset-btn span { font-size: 12px; color: var(--ink-2); }
+.recovery-pick .field .row { flex-wrap: nowrap; }
+.recovery-pick .field input { flex: 1; min-width: 0; }
