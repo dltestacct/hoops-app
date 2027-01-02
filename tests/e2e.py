@@ -275,7 +275,17 @@ def main():
         expect(page.locator(".recovery-card")).to_contain_text("Sauna 15 min → Cold plunge 4 min")
         expect(page.locator(".recovery-card")).to_contain_text("body weight in Settings")
         shot(page, "07e-summary-calories")
-        page.get_by_role("link", name="History").click()
+        # Calendar tab: today has a mark, the day's workouts list below; log a pickup run; All sessions still there.
+        page.get_by_role("link", name="Calendar", exact=True).click()
+        expect(page.locator(".cal-day.today .mk-done")).to_be_visible()
+        expect(page.locator(".cal-details")).to_contain_text("Workout B")
+        shot(page, "08a-calendar")
+        page.get_by_role("button", name="Log pickup or a game").click()
+        page.get_by_role("textbox", name="Minutes (optional)").fill("90")
+        page.get_by_role("button", name="Log it").click()
+        expect(page.locator(".cal-day.today .mk-pickup")).to_be_visible()
+        expect(page.locator(".cal-details")).to_contain_text("90 min")
+        page.get_by_role("link", name="All sessions").click()
         expect(page.get_by_text("Best 205 lb")).to_be_visible()
         shot(page, "08-history")
 
@@ -336,6 +346,20 @@ def main():
         page.wait_for_timeout(500)
         page.evaluate("window.scrollTo(0, 0)")
         shot(page, "08h-home-program-ring")
+
+        # Calendar with a program: upcoming sessions are planned; move one to another day.
+        page.get_by_role("link", name="Calendar", exact=True).click()
+        expect(page.locator(".cal-day .mk-planned").first).to_be_visible()
+        page.locator(".cal-day:has(.mk-planned)").first.click()
+        expect(page.locator(".cal-details")).to_contain_text("Week 1")
+        expect(page.get_by_role("button", name="Add to Apple Calendar")).to_be_visible()
+        shot(page, "08i-calendar-program")
+        page.locator(".cal-details").get_by_role("button", name="Move").first.click()
+        page.get_by_role("dialog").locator("input[type=date]").fill(page.evaluate("(() => { const d = new Date(); d.setDate(d.getDate() + 20); return d.toISOString().slice(0, 10) })()"))
+        page.get_by_role("button", name="Move it").click()
+        expect(page.locator("#toast")).to_contain_text("Moved to")
+        expect(page.locator(".cal-day.selected .mk-planned")).to_be_visible()
+        page.get_by_role("link", name="Today").click()
 
         # 6c. Next time, the player targets the leg press from last time (205 x 6 on one set: repeat, not up).
         page.get_by_role("button", name="Choose a workout").click()

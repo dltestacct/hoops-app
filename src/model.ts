@@ -108,6 +108,8 @@ export interface Settings {
   reach: number | null
   /** Badge levels already celebrated ("workouts:2"), so the finish screen only shows new ones. */
   badgesSeen: string[]
+  /** Pickup runs and games you logged on the calendar. */
+  activities: Activity[]
   goals: GoalTarget[]
   metrics: Metric[]
   /** The program you're on, if any. */
@@ -123,7 +125,12 @@ export interface ActiveProgramRef {
   liftDays: number[]
   gameDays: number[]
   startedAt: number
+  /** Sessions moved to another day ("w2d1" -> midnight of the new day). */
+  moves?: Record<string, number>
 }
+
+/** Basketball outside the plan, logged on the calendar. */
+export interface Activity { id: string; kind: 'pickup' | 'game'; at: number; minutes?: number }
 
 /** Every equipment id the library knows, so a full gym can start with all of it. */
 export const ALL_GEAR = ['barbell', 'ez-bar', 'trap-bar', 'dumbbells', 'kettlebell', 'medicine-ball', 'plate', 'band', 'jump-rope', 'sliders',
@@ -137,7 +144,7 @@ export const DEFAULT_SETUPS: Setup[] = [
   { id: 'home', name: 'Home', gear: ['band', 'anchor', 'wall', 'ab-wheel'] },
 ]
 
-export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90, setups: DEFAULT_SETUPS, setup: 'gym', inSeason: true, height: '', reach: null, badgesSeen: [], goals: [], metrics: [], program: null, plays: true }
+export const DEFAULT_SETTINGS: Settings = { units: 'lb', body: 'male', defaultRest: 90, setups: DEFAULT_SETUPS, setup: 'gym', inSeason: true, height: '', reach: null, badgesSeen: [], activities: [], goals: [], metrics: [], program: null, plays: true }
 
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 

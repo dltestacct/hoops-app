@@ -38,7 +38,7 @@ export function renderHistory(root: HTMLElement) {
   const progress = progressByExercise(done)
   const unit = state.settings.units
   fill(root, 
-    header('History'),
+    header('All sessions', { back: '#/calendar' }),
     done.length === 0 && h('article', { class: 'card empty' }, h('h2', { class: 'card-title' }, 'No workouts logged yet'), h('p', {}, 'Finished workouts show up here, with your progress on each lift.'),
       h('a', { class: 'btn primary', href: '#/choose' }, 'Start a workout')),
     progress.length > 0 && h('h2', { class: 'section' }, 'Progress'),

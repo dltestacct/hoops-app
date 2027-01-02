@@ -258,6 +258,7 @@ function weekCard() {
       }, h('span', { class: 'wbar-fill', style: `height:${Math.round((d.sets / max) * 100)}%` }), h('span', { class: 'wbar-label' }, name[0]))
     })),
     detail,
+    h('a', { class: 'link-btn', href: '#/calendar' }, 'Open calendar'),
   )
 }
 

@@ -37,6 +37,7 @@ const PATHS: Record<string, string> = {
   copy: 'M9 9h10v10H9zM5 15V5h10',
   close: 'M6 6l12 12M18 6 6 18',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16v-5M12 8h.01',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
   pencil: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
 }
