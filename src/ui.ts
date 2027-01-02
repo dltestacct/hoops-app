@@ -103,7 +103,7 @@ export function trapFocus(panel: HTMLElement, onEscape: () => void): () => void 
 }
 
 /** A bottom sheet (a centered dialog on desktop). Resolves with the button pressed, or null when dismissed. */
-export function sheet(title: string, body: Child | Child[], actions: { label: string; value: string; kind?: 'primary' | 'danger' | 'muted' }[]): Promise<string | null> {
+export function sheet(title: string, body: Child | Child[], actions: { label: string; value: string; kind?: 'primary' | 'danger' | 'muted' }[], opts: { focusField?: boolean } = {}): Promise<string | null> {
   return new Promise((resolve) => {
     let release = () => {}
     const close = (value: string | null) => {
@@ -124,7 +124,8 @@ export function sheet(title: string, body: Child | Child[], actions: { label: st
     release = trapFocus(panel, () => close(null))
     // A field first if there is one. With a danger action, Cancel gets focus so Enter never deletes.
     const danger = actions.some((a) => a.kind === 'danger')
-    const field = panel.querySelector<HTMLElement>('input, select, textarea')
+    // Steppers and chips shouldn't pop the keyboard open; those sheets pass focusField: false.
+    const field = opts.focusField === false ? null : panel.querySelector<HTMLElement>('input, select, textarea')
     const cancel = panel.querySelector<HTMLElement>('.sheet-actions .ghost')
     ;(field ?? (danger ? cancel : panel.querySelector<HTMLElement>('.sheet-actions button')))?.focus()
   })

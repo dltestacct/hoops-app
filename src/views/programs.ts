@@ -9,6 +9,7 @@ import { estimateMinutes, gearList } from '../checkin'
 import { libraryExercise } from '../catalog'
 import { LEVEL_NAMES, levelOf } from '../library'
 import { formatTarget } from '../model'
+import { workoutList } from './workouts'
 import { store } from '../store'
 import { confirmAction, h, header, icon, refill, toast } from '../ui'
 import { checkIn } from './checkin'
@@ -51,8 +52,7 @@ export function renderChoose(root: HTMLElement) {
           h('span', { class: 'row between' }, h('strong', {}, p.name), h('span', { class: 'meta' }, `${p.weeks.default} wk · ${p.days.length} days`)),
           h('span', { class: 'meta' }, p.blurb)))))),
     h('h2', { class: 'section' }, 'Your workouts'),
-    h('ul', { class: 'list' }, ...state.workouts.map((w) => h('li', {}, h('button', { class: 'list-row', onclick: () => checkIn(w) },
-      h('span', { class: 'grow' }, h('strong', {}, w.name), h('small', {}, `${w.blocks.flatMap((b) => b.items).length} exercises`)), icon('back'))))),
+    state.workouts.length ? workoutList(state.workouts) : h('p', { class: 'meta pad' }, 'Workouts you build show up here.'),
   )
 }
 
@@ -143,12 +143,12 @@ export function renderProgram(root: HTMLElement, id: string) {
 export type { Workout }
 
 /** Difficulty as one to three dots plus the word. */
-function difficulty(level: 1 | 2 | 3) {
+export function difficulty(level: 1 | 2 | 3) {
   return h('span', { class: `lvl lvl-${level}` }, LEVEL_NAMES[level])
 }
 
 /** A still of the exercise, made ahead of time (see tools/thumbs). */
-function still(exercise: string, cls = 'thumb') {
+export function still(exercise: string, cls = 'thumb') {
   if (!libraryExercise(exercise)) return h('span', { class: `${cls} no-still`, 'aria-hidden': 'true' })
   const img = h('img', { class: cls, src: `./thumbs/${exercise}.webp`, alt: '', loading: 'lazy', decoding: 'async' })
   img.addEventListener('error', () => img.replaceWith(h('span', { class: `${cls} no-still`, 'aria-hidden': 'true' })))

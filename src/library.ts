@@ -5,7 +5,7 @@
 import { libraryExercise } from './catalog'
 import { bestSwap, needsOf } from './checkin'
 import data from './data/library.json'
-import { ALL_GEAR, type Setup } from './model'
+import { ALL_GEAR, type Setup, type Workout } from './model'
 import { EXTRA_EXERCISES } from './seed'
 
 export type Level = 1 | 2 | 3
@@ -68,4 +68,31 @@ export function browse(group: string, setup: Setup, opts: { level?: Level; onlyA
 /** The gear of a workout's exercises that a setup lacks: what the check-in marks as not here. */
 export function unavailableAt(setup: Setup, gearIds: string[]): string[] {
   return gearIds.filter((g) => !setup.gear.includes(g))
+}
+
+const WARMUP_GROUPS = new Set(['mobility', 'conditioning'])
+const liftsOf = (w: Workout) => w.blocks.flatMap((b) => b.items.map((i) => i.exercise)).filter((id) => !WARMUP_GROUPS.has(GROUP[id] ?? ''))
+
+/** How hard a workout is: the average level of its lifts (warm-ups left out). Null when it has none. */
+export function workoutLevel(w: Workout): Level | null {
+  const levels = liftsOf(w).map((id) => LEVEL[id] ?? 2)
+  if (!levels.length) return null
+  return Math.max(1, Math.min(3, Math.round(levels.reduce((a, b) => a + b, 0) / levels.length))) as Level
+}
+
+/** The picture for a workout: its hardest main lift from the library, else its first exercise. */
+export function coverExercise(w: Workout): string | null {
+  const all = w.blocks.flatMap((b) => b.items.map((i) => i.exercise))
+  const main = liftsOf(w).filter((id) => GROUP[id] !== 'jumps' && GROUP[id] !== 'core' && libraryExercise(id))
+  return [...main].sort((a, b) => (LEVEL[b] ?? 0) - (LEVEL[a] ?? 0))[0] ?? all[0] ?? null
+}
+
+/** Days until a workout's next planned day, counting today as 0. Unplanned workouts sort last. */
+export function daysUntil(days: number[], today: number): number {
+  return days.length ? Math.min(...days.map((d) => (d - today + 7) % 7)) : Infinity
+}
+
+/** Planned workouts by how soon they come up, then the rest by last edited. */
+export function byNextDay<T extends { days: number[]; updatedAt: number }>(list: T[], today: number): T[] {
+  return [...list].sort((a, b) => daysUntil(a.days, today) - daysUntil(b.days, today) || b.updatedAt - a.updatedAt)
 }

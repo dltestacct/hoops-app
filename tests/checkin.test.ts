@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { classifyTap, drillsFor, loads, spotLabel, type Spot } from '../src/body'
 import { libraryExercise } from '../src/catalog'
-import { bestSwap, buildPlan, estimateMinutes, gearList, upsertSpot, type CheckIn } from '../src/checkin'
+import { bestSwap, buildPlan, estimateMinutes, gearList, needsOf, upsertSpot, type CheckIn } from '../src/checkin'
+import { groupOf } from '../src/library'
+import { ALL_GEAR } from '../src/model'
 import { seedWorkouts } from '../src/seed'
 
 const workoutB = () => seedWorkouts().find((w) => w.id === 'w-seed-b')!
@@ -124,5 +126,22 @@ describe('session length and game days', () => {
     const plan = buildPlan(workoutB(), base)
     expect(plan.changes).toEqual([])
     expect(exercises(plan.workout)).toEqual(exercises(workoutB()))
+  })
+})
+
+describe('closest swap when no listed alternative fits', () => {
+  const HOME = ['band', 'anchor', 'wall', 'ab-wheel']
+  const awayFromHome = ALL_GEAR.filter((g) => !HOME.includes(g))
+  it('bench press at home becomes a push-up', () => {
+    const swap = bestSwap('barbell-bench-press', awayFromHome, [], HOME)
+    expect(swap).toMatch(/push-up/)
+    expect(needsOf(swap!).every((g) => HOME.includes(g))).toBe(true)
+  })
+  it('never swaps a lift for a jump', () => {
+    const swap = bestSwap('barbell-bench-press', awayFromHome, [], HOME)
+    expect(groupOf(swap!)).not.toBe('jumps')
+  })
+  it('still prefers the hand-picked swap when one fits', () => {
+    expect(bestSwap('barbell-hip-thrust', awayFromHome, [], HOME)).toBe('glute-bridge')
   })
 })

@@ -44,7 +44,15 @@ def main():
 
         # 2. Builder: open Workout A, add Skater Bound, superset it with the exercise above.
         page.get_by_role("link", name="Workouts").click()
+        expect(page.locator(".wk-card").first.locator(".session-meta")).to_contain_text("min")
+        page.wait_for_timeout(400)
+        shot(page, "02a-workouts-list")
         page.get_by_role("link", name="Workout A: power, push, quad").click()
+        expect(page.get_by_role("heading", name="Workout A: power, push, quad")).to_be_visible()
+        expect(page.locator(".ex-num").first).to_have_text("1")
+        page.wait_for_timeout(400)
+        shot(page, "02b-workout-preview")
+        page.get_by_role("link", name="Edit", exact=True).click()
         expect(page.get_by_role("textbox", name="Workout name")).to_have_value("Workout A: power, push, quad")
         shot(page, "02-editor")
         page.get_by_role("button", name="Add exercise").click()
@@ -97,16 +105,28 @@ def main():
         page.get_by_role("button", name="Add Skater Bound to cart").click()
         page.get_by_role("button", name="in cart · Review").click()
         page.get_by_role("button", name="Add 1 to workout").click()
-        expect(page.get_by_role("link", name="Skater Bound")).to_be_visible()
-        page.get_by_role("button", name="Pair with above").last.click()
-        expect(page.locator(".block").last).to_contain_text("Paired: 2 back to back")
-        page.locator(".block").last.scroll_into_view_if_needed()
+        skater = page.locator("button.ex-line", has_text="Skater Bound")
+        expect(skater).to_be_visible()
+        # Tap the line: a sheet with steppers, rest chips and pairing. The keyboard stays down.
+        skater.click()
+        expect(page.get_by_role("dialog", name="Skater Bound")).to_be_visible()
+        page.get_by_role("button", name="More sets").click()
+        page.get_by_role("button", name="60s", exact=True).click()
+        shot(page, "04a-edit-sheet")
+        page.get_by_role("button", name="Back to back with the one above").click()
+        page.get_by_role("button", name="Done", exact=True).click()
+        expect(page.locator(".ex-pair").last).to_contain_text("Skater Bound")
+        page.locator(".ex-pair").last.scroll_into_view_if_needed()
         shot(page, "04-superset")
-        # Undo that superset: take Skater Bound back out, then delete it.
-        page.get_by_role("button", name="Unpair Skater Bound").click()
-        page.get_by_role("button", name="Remove Skater Bound").click()
+        # Undo that superset: take Skater Bound back out, then remove it, with Undo on offer.
+        skater.click()
+        page.get_by_role("button", name="Back to back with the one above").click()
+        page.get_by_role("button", name="Done", exact=True).click()
+        expect(page.locator(".ex-pair", has_text="Skater Bound")).to_have_count(0)
+        skater.click()
         page.get_by_role("button", name="Remove", exact=True).click()
-        expect(page.get_by_role("link", name="Skater Bound")).to_have_count(0)
+        expect(page.locator("#toast")).to_contain_text("Removed Skater Bound")
+        expect(skater).to_have_count(0)
 
         # 3. A custom exercise.
         page.get_by_role("button", name="Add exercise").click()
@@ -116,12 +136,15 @@ def main():
         page.get_by_role("button", name="Add exercise", exact=True).last.click()
         page.get_by_role("button", name="in cart · Review").click()
         page.get_by_role("button", name="Add 1 to workout").click()
-        expect(page.get_by_role("link", name="defensive slides")).to_be_visible()
+        expect(page.locator("button.ex-line", has_text="defensive slides")).to_be_visible()
 
-        # 4. Run Workout B: log the first set, rest, skip.
+        # 4. Run Workout B: log the first set, rest, skip. The editor and preview hide the tab bar; Back twice.
+        page.get_by_role("link", name="Back").click()
+        expect(page.locator(".ex-line", has_text="defensive slides")).to_be_visible()
+        page.get_by_role("link", name="Back").click()
         page.get_by_role("link", name="Today").click()
         page.get_by_role("button", name="Choose a workout").click()
-        page.get_by_role("button", name="Workout B: hinge, pull, posterior").click()
+        page.get_by_role("button", name="Start Workout B: hinge, pull, posterior").click()
 
         # 4a. Check-in: tap the 3D body, then add a sore left heel from the list.
         expect(page.get_by_text("How's your body?", exact=True)).to_be_visible()
@@ -248,7 +271,7 @@ def main():
 
         # 6c. Next time, the player targets the leg press from last time (205 x 6 on one set: repeat, not up).
         page.get_by_role("button", name="Choose a workout").click()
-        page.get_by_role("button", name="Workout B: hinge, pull, posterior").click()
+        page.get_by_role("button", name="Start Workout B: hinge, pull, posterior").click()
         page.get_by_role("button", name="Feeling good. Next").click()
         page.get_by_role("button", name="Next", exact=True).click()
         page.get_by_role("button", name="See my workout").click()
@@ -297,7 +320,7 @@ def main():
         def fits(where):
             over = dp.evaluate("document.documentElement.scrollWidth - innerWidth")
             assert over <= 1, f"{where}: page is {over}px wider than the window"
-        for hash_, name in [("#/today", "d1-home"), ("#/choose", "d2-choose"), ("#/program/hooper-athlete", "d3-program")]:
+        for hash_, name in [("#/today", "d1-home"), ("#/choose", "d2-choose"), ("#/program/hooper-athlete", "d3-program"), ("#/workouts", "d7-workouts"), ("#/workout/w-seed-a", "d8-workout-preview"), ("#/edit/w-seed-a", "d9-editor")]:
             dp.goto(BASE + hash_)
             dp.wait_for_timeout(700)
             fits(name)
@@ -311,7 +334,7 @@ def main():
         dp.screenshot(path=f"{SHOTS}/d4-browser.png")
         dp.get_by_role("button", name="Close").click()
         dp.get_by_role("button", name="Choose a workout").click()
-        dp.get_by_role("button", name="Workout B: hinge, pull, posterior").click()
+        dp.get_by_role("button", name="Start Workout B: hinge, pull, posterior").click()
         dp.wait_for_function("!document.querySelector('.body-pick').classList.contains('loading')", timeout=60000)
         dp.wait_for_timeout(800)
         fits("check-in")

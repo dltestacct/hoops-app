@@ -9,7 +9,7 @@ import { renderHistory, renderSession } from './views/history'
 import { renderPlay } from './views/play'
 import { renderSettings } from './views/settings'
 import { renderToday } from './views/today'
-import { renderEditor, renderWorkouts } from './views/workouts'
+import { renderEditor, renderWorkoutView, renderWorkouts } from './views/workouts'
 
 const view = document.getElementById('view')!
 const tabs: [hash: string, label: string, iconName: string][] = [
@@ -31,15 +31,16 @@ async function route() {
   view.replaceChildren()
   view.className = `view page-${page}`
   for (const a of nav.querySelectorAll('a')) {
-    const current = a.getAttribute('href') === `#/${page}` || ((page === 'workout' || page === 'choose' || page === 'program' || page === 'preview') && a.getAttribute('href') === (page === 'workout' ? '#/workouts' : '#/today')) || (page === 'session' && a.getAttribute('href') === '#/history')
+    const current = a.getAttribute('href') === `#/${page}` || ((page === 'workout' || page === 'edit' || page === 'choose' || page === 'program' || page === 'preview') && a.getAttribute('href') === (page === 'workout' || page === 'edit' ? '#/workouts' : '#/today')) || (page === 'session' && a.getAttribute('href') === '#/history')
     if (current) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
   // Screens with their own sticky action hide the tab bar so nothing covers it.
-  nav.hidden = page === 'play' || page === 'checkin' || page === 'program'
+  nav.hidden = page === 'play' || page === 'checkin' || page === 'program' || page === 'workout' || page === 'edit'
   switch (page) {
     case 'workouts': renderWorkouts(view); break
-    case 'workout': renderEditor(view, id); break
+    case 'workout': renderWorkoutView(view, id); break
+    case 'edit': renderEditor(view, id); break
     case 'play': renderPlay(view, id); break
     case 'checkin': renderCheckin(view, id); break
     case 'choose': renderChoose(view); break

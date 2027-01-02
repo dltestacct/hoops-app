@@ -303,3 +303,22 @@ export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.ceil(seconds))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
+
+/** Labels for the editor and preview: single exercises are 1, 2; a pair is 3A, 3B. */
+export function blockLabels(blocks: Block[]): string[][] {
+  return blocks.map((b, n) => b.items.length > 1 ? b.items.map((_, i) => `${n + 1}${String.fromCharCode(65 + i)}`) : [String(n + 1)])
+}
+
+/** Moves one block to another position. Out-of-range positions change nothing. */
+export function moveTo<T>(list: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list
+  const copy = [...list]
+  const [x] = copy.splice(from, 1)
+  copy.splice(to, 0, x)
+  return copy
+}
+
+/** Adds to every number in a target ("8" → "9", "6-8" → "7-9"), never below 1. Words stay as they are. */
+export function stepTarget(target: string, by: number): string {
+  return target.replace(/\d+/g, (n) => String(Math.max(1, Number(n) + by)))
+}

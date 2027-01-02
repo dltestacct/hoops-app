@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { needsOf } from '../src/checkin'
 import { LIBRARY } from '../src/catalog'
-import { GROUPS, browse, groupCounts, groupOf, levelOf, pickFor, unavailableAt } from '../src/library'
-import { DEFAULT_SETUPS, parseBackup } from '../src/model'
+import { GROUPS, browse, byNextDay, coverExercise, groupCounts, groupOf, levelOf, pickFor, unavailableAt, workoutLevel } from '../src/library'
+import { DEFAULT_SETUPS, parseBackup, type Workout } from '../src/model'
 
 const [gym, home] = DEFAULT_SETUPS
 
@@ -68,5 +68,25 @@ describe('browsing for a setup', () => {
     const b = parseBackup(old)
     expect(b.settings.units).toBe('kg')
     expect(b.settings.setups.map((s) => s.name)).toEqual(['Gym', 'Home'])
+  })
+})
+
+describe('what a saved workout looks like in the list', () => {
+  const w = (ids: string[]): Workout => ({ id: 'w', name: 'x', days: [], updatedAt: 0,
+    blocks: ids.map((exercise, n) => ({ id: `b${n}`, items: [{ id: `i${n}`, exercise, sets: 3, target: '8', unit: 'reps', perSide: false, rest: 90 }] })) })
+  it('difficulty averages the lifts, not the warm-ups', () => {
+    expect(workoutLevel(w(['worlds-greatest-stretch', 'barbell-squat', 'barbell-bench-press']))).toBe(3)
+    expect(workoutLevel(w(['glute-bridge', 'push-up']))).toBe(2)
+    expect(workoutLevel(w([]))).toBeNull()
+  })
+  it('the cover is the hardest main lift with a picture', () => {
+    expect(coverExercise(w(['jump-rope', 'dead-bug', 'barbell-squat', 'push-up']))).toBe('barbell-squat')
+    expect(coverExercise(w(['jump-rope']))).toBe('jump-rope')
+    expect(coverExercise(w([]))).toBeNull()
+  })
+  it('lists workouts by the next planned day, then the rest', () => {
+    const mk = (id: string, days: number[], updatedAt = 0) => ({ id, days, updatedAt })
+    const order = byNextDay([mk('none', [], 5), mk('fri', [5]), mk('tue', [2]), mk('old', [], 1)], 1)
+    expect(order.map((x) => x.id)).toEqual(['tue', 'fri', 'none', 'old'])
   })
 })

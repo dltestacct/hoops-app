@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  blockLabels, moveTo, stepTarget,
   buildSteps, formatTarget, joinWithAbove, lastSets, move, parseBackup, progressByExercise,
   splitItem, targetNumber, workoutsForDay, formatClock,
   type Block, type Item, type Session, type Workout,
@@ -130,5 +131,26 @@ describe('catalog and starting split', () => {
   it('plans A on Sunday and B on Tuesday', () => {
     expect(workoutsForDay(seedWorkouts(), 0).map((w) => w.id)).toEqual(['w-seed-a'])
     expect(workoutsForDay(seedWorkouts(), 2).map((w) => w.id)).toEqual(['w-seed-b'])
+  })
+})
+
+describe('editor helpers', () => {
+  const blk = (...ids: string[]) => ({ id: ids.join(''), items: ids.map((id) => ({ id, exercise: id, sets: 3, target: '8', unit: 'reps' as const, perSide: false, rest: 60 })) })
+  it('numbers blocks 1, 2, 3A, 3B', () => {
+    expect(blockLabels([blk('a'), blk('b'), blk('c', 'd')])).toEqual([['1'], ['2'], ['3A', '3B']])
+  })
+  it('moves a block to any position', () => {
+    const order = (bs: { id: string }[]) => bs.map((b) => b.id)
+    const blocks = [blk('a'), blk('b'), blk('c'), blk('d')]
+    expect(order(moveTo(blocks, 0, 3))).toEqual(['b', 'c', 'd', 'a'])
+    expect(order(moveTo(blocks, 3, 1))).toEqual(['a', 'd', 'b', 'c'])
+    expect(moveTo(blocks, 1, 9)).toBe(blocks)
+  })
+  it('steps a target, ranges too, never below 1', () => {
+    expect(stepTarget('8', 1)).toBe('9')
+    expect(stepTarget('6-8', -1)).toBe('5-7')
+    expect(stepTarget('1', -1)).toBe('1')
+    expect(stepTarget('30', 5)).toBe('35')
+    expect(stepTarget('max', 1)).toBe('max')
   })
 })

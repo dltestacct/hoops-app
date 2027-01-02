@@ -36,7 +36,7 @@ function workoutCard(w: Workout, featured: boolean) {
     h('p', { class: 'preview' }, names.slice(0, 6).join(', ') + (names.length > 6 ? '…' : '')),
     h('div', { class: 'row' },
       h('button', { class: `btn ${featured ? 'primary' : ''}`, onclick: () => checkIn(w) }, icon('play'), 'Start workout'),
-      h('a', { class: 'btn ghost', href: `#/workout/${w.id}` }, 'Edit'),
+      h('a', { class: 'btn ghost', href: `#/edit/${w.id}` }, 'Edit'),
     ),
   )
 }

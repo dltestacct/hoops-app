@@ -3,7 +3,8 @@
  * equipment you can't get to) into today's workout and a list of what changed. Pure functions, no DOM or storage.
  */
 import { drillsFor, loads, sameSpot, spotLabel, type Spot } from './body'
-import { libraryExercise } from './catalog'
+import { LIBRARY, libraryExercise } from './catalog'
+import library from './data/library.json'
 import equipment from './data/equipment.json'
 import { EXTRA_EXERCISES } from './seed'
 import { uid, type Block, type Item, type Workout } from './model'
@@ -110,7 +111,35 @@ export function bestSwap(exercise: string, unavailable: string[], avoid: Spot[] 
     if (found) return found
     ring = [...new Set(ring.flatMap(swapsOf))]
   }
-  return null
+  return closest(exercise, fits, have)
+}
+
+const GROUP = library.group as Record<string, string>
+const LEVEL = library.level as Record<string, number>
+
+/**
+ * When no listed swap fits, the library exercise nearest in kind: same group and main muscle, a similar
+ * level, gear already out. Never turns a lift into a jump or a warm-up.
+ */
+function closest(exercise: string, fits: (id: string) => boolean, have: string[]): string | null {
+  const source = libraryExercise(exercise)
+  const group = GROUP[exercise]
+  if (!source || !group) return null
+  const share = new Map(source.muscles)
+  const main = source.muscles[0]?.[0]
+  let best: string | null = null
+  let bestScore = -Infinity
+  for (const e of LIBRARY) {
+    const g = GROUP[e.id]
+    if (!g || (g !== group && (g === 'jumps' || g === 'mobility' || g === 'conditioning' || group === 'jumps')) || !fits(e.id)) continue
+    const overlap = e.muscles.reduce((sum, [m, w]) => sum + Math.min(w, share.get(m) ?? 0), 0)
+    if (overlap < 0.5) continue
+    const score = overlap + (g === group ? 1 : 0) + (e.muscles[0]?.[0] === main ? 1 : 0)
+      - 0.4 * Math.abs((LEVEL[e.id] ?? 2) - (LEVEL[exercise] ?? 2))
+      + (needsOf(e.id).every((x) => have.includes(x)) ? 0.3 : 0)
+    if (score > bestScore) { bestScore = score; best = e.id }
+  }
+  return best
 }
 
 export function buildPlan(source: Workout, answers: CheckIn, names: Record<string, string> = {}): Plan {
