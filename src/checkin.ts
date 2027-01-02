@@ -20,6 +20,8 @@ export interface CheckIn {
   unavailable: string[]
   /** Swaps you picked by hand: item id -> exercise id. They win over automatic ones. */
   picks?: Record<string, string>
+  /** Exercises you chose to leave out today (item ids), usually for a sore spot. */
+  skip?: string[]
 }
 
 export type ChangeKind = 'added' | 'swapped' | 'removed' | 'fewer-sets' | 'heads-up'
@@ -114,6 +116,47 @@ export function bestSwap(exercise: string, unavailable: string[], avoid: Spot[] 
   return closest(exercise, fits, have)
 }
 
+/** Explosive hip work with feet planted: throws, swings, fast hip thrusts. */
+const LANDING_FREE_POWER = ['medicine-ball-throw', 'kettlebell-swing', 'barbell-hip-thrust', 'band-pull-through', 'glute-bridge']
+
+/**
+ * Up to four alternatives for an exercise that loads a sore spot: its own swaps first (and their swaps), then the
+ * library exercises nearest in kind. None loads any of today's spots or needs gear you said isn't here.
+ */
+export function gentlerOptions(exercise: string, spots: Spot[], unavailable: string[] = [], have: string[] = [], limit = 4): string[] {
+  const hurting = spots.filter((s) => s.severity !== 'stiff')
+  const ok = (id: string) => {
+    if (id === exercise || needsOf(id).some((g) => unavailable.includes(g))) return false
+    // A lift never turns into a jump.
+    if (GROUP[id] === 'jumps' && GROUP[exercise] !== 'jumps') return false
+    const lib = libraryExercise(id)
+    return !!lib && !hurting.some((s) => loads(s, lib))
+  }
+  const picked: string[] = []
+  // A jump on a sore foot, ankle or knee: hip power without the landing comes first.
+  if (GROUP[exercise] === 'jumps') for (const id of LANDING_FREE_POWER) if (ok(id) && picked.length < limit - 1) picked.push(id)
+  let ring = swapsOf(exercise)
+  for (let step = 0; step < 3 && ring.length && picked.length < limit; step++) {
+    for (const id of ring) if (ok(id) && !picked.includes(id)) picked.push(id)
+    ring = [...new Set(ring.flatMap(swapsOf))]
+  }
+  if (picked.length < limit) {
+    const source = libraryExercise(exercise)
+    const group = GROUP[exercise]
+    if (source && group) {
+      const share = new Map(source.muscles)
+      const scored = LIBRARY.filter((e) => !picked.includes(e.id) && ok(e.id) && GROUP[e.id] && GROUP[e.id] !== 'mobility' && GROUP[e.id] !== 'conditioning')
+        .map((e) => ({ id: e.id, score: e.muscles.reduce((sum, [m, w]) => sum + Math.min(w, share.get(m) ?? 0), 0) + (GROUP[e.id] === group ? 0.6 : 0)
+          - 0.3 * Math.abs((LEVEL[e.id] ?? 2) - (LEVEL[exercise] ?? 2)) + (needsOf(e.id).every((g) => have.includes(g)) ? 0.2 : 0) }))
+        // Close in kind: same group, or the same main muscle.
+        .filter((x) => x.score >= 0.6 && (GROUP[x.id] === group || libraryExercise(x.id)!.muscles[0]?.[0] === source.muscles[0]?.[0]))
+        .sort((a, b) => b.score - a.score)
+      for (const x of scored) { if (picked.length >= limit) break; picked.push(x.id) }
+    }
+  }
+  return picked.slice(0, limit)
+}
+
 const GROUP = library.group as Record<string, string>
 const LEVEL = library.level as Record<string, number>
 
@@ -148,6 +191,14 @@ export function buildPlan(source: Workout, answers: CheckIn, names: Record<strin
   const flagged: Record<string, string> = {}
   const painful = answers.spots.filter((s) => s.severity === 'painful')
   const name = (id: string) => exerciseName(id, names)
+
+  // 0. Anything you chose to skip today.
+  for (const block of workout.blocks) {
+    const gone = block.items.filter((i) => answers.skip?.includes(i.id))
+    for (const i of gone) changes.push({ kind: 'removed', text: `${name(i.exercise)} (you skipped it today)` })
+    block.items = block.items.filter((i) => !answers.skip?.includes(i.id))
+  }
+  workout.blocks = workout.blocks.filter((b) => b.items.length)
 
   // 1. Equipment: hand-picked swaps first, then the best automatic one.
   const have = gearList(source).map((g) => g.id).filter((g) => !answers.unavailable.includes(g))

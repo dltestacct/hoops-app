@@ -185,6 +185,16 @@ def main():
         shot(page, "05g-checkin-preview")
         page.get_by_text("Banded Ankle Dorsiflexion Mobilization").scroll_into_view_if_needed()
         shot(page, "05h-checkin-preview-2")
+        # A sore spot: anything that loads it offers gentler options to pick from.
+        gentle = page.get_by_role("button", name="Gentler options")
+        expect(gentle.first).to_be_visible()
+        gentle.first.scroll_into_view_if_needed()
+        gentle.first.click()
+        expect(page.get_by_role("dialog")).to_contain_text("don't load your left heel")
+        shot(page, "05i-gentler-options")
+        page.get_by_role("dialog").locator(".sheet-actions button").first.click()
+        expect(page.locator("#toast")).to_contain_text("Swapped for")
+        expect(page.get_by_role("button", name="Change").first).to_be_visible()
         page.get_by_role("button", name="Start workout").click()
         expect(page.get_by_role("button", name="Log set")).to_be_visible()
         page.wait_for_function("!document.querySelector('.demo').classList.contains('loading')", timeout=60000)
@@ -282,6 +292,11 @@ def main():
         # 6c. Next time, the player targets the leg press from last time (205 x 6 on one set: repeat, not up).
         page.get_by_role("button", name="Choose a workout").click()
         page.get_by_role("button", name="Start Workout B: hinge, pull, posterior").click()
+        # Last time's sore heel comes back as a one-tap reminder.
+        page.wait_for_timeout(800)
+        expect(page.locator(".recall")).to_contain_text("Left heel (sore)")
+        shot(page, "05j-checkin-recall")
+        page.get_by_role("button", name="Feels better").click()
         page.get_by_role("button", name="Feeling good. Next").click()
         page.get_by_role("button", name="Next", exact=True).click()
         page.get_by_role("button", name="See my workout").click()

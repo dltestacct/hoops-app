@@ -684,3 +684,4 @@ textarea.autogrow { resize: none; overflow: hidden; min-height: 64px; }
 .proj-grid { display: grid; gap: 12px; }
 .proj-grid > .card { margin: 0; }
 @media (min-width: 900px) { .proj-grid { grid-template-columns: 1fr 1fr; align-items: start; } }
+.recall { display: grid; gap: 8px; margin-bottom: 12px; } .recall p { margin: 0; }

@@ -4,7 +4,7 @@
  */
 import { go, info, onLeave, state } from '../app'
 import { FOOT_ZONES, REGIONS, classifyTap, spotLabel, type FootZone, type Side, type Spot } from '../body'
-import { SESSION_MINUTES, buildPlan, estimateMinutes, gearList, needsOf, swapsOf, upsertSpot, type CheckIn, type Plan } from '../checkin'
+import { SESSION_MINUTES, buildPlan, estimateMinutes, gearList, gentlerOptions, needsOf, swapsOf, upsertSpot, type CheckIn, type Plan } from '../checkin'
 import { nextWorkout } from '../programs'
 import { mountBody, type BodyPicker } from '../demo'
 import { formatTarget, uid, type Session, type Workout } from '../model'
@@ -39,6 +39,16 @@ function findWorkout(id: string): Workout | undefined {
 }
 
 /** The last session length chosen, so morning lifters aren't switched to Express without asking. */
+const SPOTS_KEY = 'hoops-last-spots'
+/** Sore or painful spots from your last check-in in the past 10 days, so they can come back with one tap. */
+function recentSpots(): { spots: Spot[]; at: number } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(SPOTS_KEY) ?? 'null') as { spots: Spot[]; at: number } | null
+    if (!v || Date.now() - v.at > 10 * 864e5) return null
+    const spots = v.spots.filter((x) => x.severity !== 'stiff')
+    return spots.length ? { spots, at: v.at } : null
+  } catch { return null }
+}
 const LENGTH_KEY = 'hoops-length'
 function lastLength(): 'express' | 'full' | null {
   try {
@@ -187,8 +197,19 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
     })
     renderDetail()
     renderAdded()
+    // Catch a sore spot before it gets worse: last check-in's spots, one tap to carry them over.
+    const recent = answers.spots.length === 0 ? recentSpots() : null
+    const recall = recent && h('div', { class: 'card recall' },
+      h('p', {}, h('strong', {}, 'Last time: '), recent.spots.map((x) => `${spotLabel(x)} (${x.severity})`).join(', '),
+        h('span', { class: 'meta' }, ` · ${(() => { const d = Math.round((Date.now() - recent.at) / 864e5); return d === 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago` })()}`)),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn', onclick: () => {
+          for (const x of recent.spots) answers.spots = upsertSpot(answers.spots, x)
+          markAll(); renderAdded(); recall!.remove()
+        } }, 'Still sore'),
+        h('button', { class: 'btn ghost', onclick: () => recall!.remove() }, 'Feels better')))
     return h('div', { class: 'checkin' },
-      host, detail, added, listToggle, list,
+      recall, host, detail, added, listToggle, list,
       h('div', { class: 'row end sticky two-up' },
         // Nothing to report today: skip straight to the workout with your usual answers.
         h('button', { class: 'btn huge', onclick: startAsUsual }, 'Start as usual'),
@@ -308,6 +329,38 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
     else answers.picks[itemId] = choice
   }
 
+  /** A pick made for a sore spot (not for missing gear), so the preview can offer to change it. */
+  const spotSwapped = (itemId: string) => {
+    const original = workout.blocks.flatMap((b) => b.items).find((i) => i.id === itemId)
+    return !!original && !needsOf(original.exercise).some((g) => answers.unavailable.includes(g))
+  }
+
+  /** For an exercise that loads a sore spot: alternatives that don't, skip it today, or keep it and go light. */
+  async function gentler(itemId: string) {
+    const original = workout.blocks.flatMap((b) => b.items).find((i) => i.id === itemId)
+    if (!original) return
+    const have = gearList(workout).map((g) => g.id).filter((g) => !answers.unavailable.includes(g))
+    const options = gentlerOptions(original.exercise, answers.spots, answers.unavailable, have)
+    const where = answers.spots.filter((x) => x.severity !== 'stiff').map((x) => spotLabel(x).toLowerCase()).join(' or ')
+    const choice = await sheet(`Instead of ${info(original.exercise).name}`, [
+      h('p', { class: 'meta' }, options.length ? `These don't load your ${where}.` : `Nothing close enough spares your ${where}. Skip it, or keep it and go light.`),
+    ], [
+      ...options.map((id) => ({ label: info(id).name, value: id, kind: answers.picks?.[itemId] === id ? ('primary' as const) : undefined })),
+      { label: 'Skip it today', value: '__skip', kind: 'muted' as const },
+      { label: `Keep ${info(original.exercise).name}, go light`, value: '__keep', kind: 'muted' as const },
+    ])
+    if (!choice) return
+    answers.picks ??= {}
+    answers.skip = (answers.skip ?? []).filter((x) => x !== itemId)
+    delete answers.picks[itemId]
+    if (choice === '__skip') answers.skip.push(itemId)
+    else if (choice !== '__keep') answers.picks[itemId] = choice
+    const y = window.scrollY
+    show(3)
+    window.scrollTo(0, y)
+    toast(choice === '__skip' ? 'Left out today' : choice === '__keep' ? 'Kept, go light' : `Swapped for ${info(choice).name}`)
+  }
+
   // Step 4: today's workout.
   function previewStep() {
     const plan: Plan = buildPlan(workout, answers, names())
@@ -335,6 +388,8 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
             h('p', { class: 'meta' }, formatTarget(item)),
             item.note && h('p', { class: 'meta' }, item.note),
             flag && h('p', { class: 'flag' }, flag),
+            (flag?.startsWith('Loads your') || (answers.picks?.[item.id] && spotSwapped(item.id))) &&
+              h('button', { class: 'btn small-btn', onclick: () => void gentler(item.id) }, flag ? 'Gentler options' : 'Change'),
           )
         }),
       )),
@@ -353,6 +408,7 @@ export function renderCheckin(root: HTMLElement, workoutId: string) {
       plan: changed ? plan.workout : undefined,
       checkin: summary,
     }
+    try { localStorage.setItem(SPOTS_KEY, JSON.stringify({ spots: answers.spots, at: Date.now() })) } catch { /* fine */ }
     await store.saveSession(session)
     await store.setActiveSession(session.id)
     state.sessions.push(session)

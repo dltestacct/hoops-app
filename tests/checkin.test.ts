@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { classifyTap, drillsFor, loads, spotLabel, type Spot } from '../src/body'
 import { libraryExercise } from '../src/catalog'
-import { bestSwap, buildPlan, estimateMinutes, gearList, needsOf, upsertSpot, type CheckIn } from '../src/checkin'
+import { bestSwap, buildPlan, estimateMinutes, gearList, gentlerOptions, needsOf, upsertSpot, type CheckIn } from '../src/checkin'
 import { groupOf } from '../src/library'
 import { ALL_GEAR } from '../src/model'
 import { seedWorkouts } from '../src/seed'
@@ -143,5 +143,39 @@ describe('closest swap when no listed alternative fits', () => {
   })
   it('still prefers the hand-picked swap when one fits', () => {
     expect(bestSwap('barbell-hip-thrust', awayFromHome, [], HOME)).toBe('glute-bridge')
+  })
+})
+
+describe('gentler options for a sore spot', () => {
+  const ball = [{ region: 'foot', side: 'right', zone: 'ball', severity: 'sore' }] as Spot[]
+  it('a jump on a sore foot offers hip power without the landing', () => {
+    const options = gentlerOptions('vertical-jump', ball)
+    expect(options.length).toBeGreaterThanOrEqual(3)
+    expect(options[0]).toBe('medicine-ball-throw')
+    for (const id of options) expect(loads(ball[0], libraryExercise(id)!)).toBe(false)
+  })
+  it('skips options that need gear you said is not here', () => {
+    const options = gentlerOptions('vertical-jump', ball, ['medicine-ball', 'kettlebell'])
+    expect(options).not.toContain('medicine-ball-throw')
+    expect(options).not.toContain('kettlebell-swing')
+    expect(options.length).toBeGreaterThan(0)
+  })
+  it('a picked option replaces the exercise and clears the warning', () => {
+    const w = workoutA()
+    const jump = w.blocks.flatMap((b) => b.items).find((i) => i.exercise === 'broad-jump')!
+    const plan = buildPlan(w, { spots: ball, length: 'full', hoopingTonight: false, unavailable: [], picks: { [jump.id]: 'kettlebell-swing' } })
+    const item = plan.workout.blocks.flatMap((b) => b.items).find((i) => i.id === jump.id)!
+    expect(item.exercise).toBe('kettlebell-swing')
+    expect(plan.flagged[jump.id]).toBeUndefined()
+  })
+})
+
+describe('skipping an exercise for today', () => {
+  it('leaves it out and says so', () => {
+    const w = workoutA()
+    const jump = w.blocks.flatMap((b) => b.items).find((i) => i.exercise === 'broad-jump')!
+    const plan = buildPlan(w, { spots: [], length: 'full', hoopingTonight: false, unavailable: [], skip: [jump.id] })
+    expect(plan.workout.blocks.flatMap((b) => b.items).some((i) => i.id === jump.id)).toBe(false)
+    expect(plan.changes.some((c) => c.kind === 'removed' && c.text.includes('Broad Jump'))).toBe(true)
   })
 })
