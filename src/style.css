@@ -680,4 +680,4 @@ textarea.autogrow { resize: none; overflow: hidden; min-height: 64px; }
 .proj-table td:last-child, .proj-table th:last-child { text-align: right; font-family: var(--num); font-weight: 600; }
 .milestone small.eta { color: var(--accent); font-weight: 600; }
 .meta.eta { color: var(--ink); }
-.meta.pad { max-width: 70ch; }
+.meta.pad { max-width: 60ch; }
